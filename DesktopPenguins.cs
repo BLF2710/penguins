@@ -1428,6 +1428,335 @@ namespace DesktopPenguins
             }
         }
 
+        // A music note floating up from a sing-along or a concert.
+        public static Bitmap RenderNote(int w, int h)
+        {
+            using (var big = new Bitmap(w * SS, h * SS, PixelFormat.Format32bppPArgb))
+            {
+                using (var g = Graphics.FromImage(big))
+                {
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.ScaleTransform(SS, SS);
+                    foreach (var pass in new[] { 0, 1 })
+                    {
+                        var col = pass == 0 ? Color.FromArgb(230, 255, 255, 255) : Color.FromArgb(60, 70, 140);
+                        float grow = pass == 0 ? 1.1f : 0;
+                        using (var b = new SolidBrush(col))
+                        using (var pen = new Pen(col, (pass == 0 ? 3.2f : 1.2f)))
+                        {
+                            pen.StartCap = pen.EndCap = LineCap.Round;
+                            g.FillEllipse(b, 2.2f - grow, 8.4f - grow, 4.6f + 2 * grow, 3.6f + 2 * grow);
+                            g.FillEllipse(b, 7.6f - grow, 7.2f - grow, 4.6f + 2 * grow, 3.6f + 2 * grow);
+                            g.DrawLine(pen, 6.3f, 9.6f, 6.3f, 2.2f);
+                            g.DrawLine(pen, 11.7f, 8.4f, 11.7f, 1.2f);
+                            using (var beam = new Pen(col, pass == 0 ? 4.2f : 2.1f)) g.DrawLine(beam, 6.3f, 2.4f, 11.7f, 1.4f);
+                        }
+                    }
+                }
+                return Downsample(big, w, h);
+            }
+        }
+
+        // Wobble's snow fort: a row of snow blocks at a time, then the battlements and a little flag... then a heap.
+        public const int FortW = 84, FortH = 46, FortStages = 5;
+        public static Bitmap RenderFort(int stage)
+        {
+            using (var big = new Bitmap(FortW * SS, FortH * SS, PixelFormat.Format32bppPArgb))
+            {
+                using (var g = Graphics.FromImage(big))
+                {
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.ScaleTransform(SS, SS);
+                    const float bw = 13, bh = 8, left = 9, floor = FortH - 1;
+                    if (stage < 4)
+                    {
+                        int rows = Math.Min(3, stage + 1);
+                        for (int r = 0; r < rows; r++)
+                        {
+                            float y = floor - bh * (r + 1);
+                            float off = r % 2 == 0 ? 0 : bw / 2;
+                            for (float x = left - off; x < FortW - left - 1; x += bw)
+                            {
+                                float x0 = Math.Max(left, x), x1 = Math.Min(FortW - left, x + bw);
+                                if (x1 - x0 > 2) Block(g, x0, y, x1 - x0, bh, 0);
+                            }
+                        }
+                        if (stage == 3)
+                        {   // battlements and a little flag
+                            float y = floor - bh * 4;
+                            for (int k = 0; k < 4; k++) Block(g, left + k * 19, y + 1, 9, bh - 1, 0);
+                            using (var pole = new Pen(Color.FromArgb(105, 70, 40), 1.1f)) g.DrawLine(pole, FortW - left - 4, y + 1, FortW - left - 4, y - 12);
+                            using (var flag = new SolidBrush(Color.FromArgb(240, 180, 40)))
+                                g.FillPolygon(flag, new[] { new PointF(FortW - left - 4, y - 12), new PointF(FortW - left + 5, y - 9), new PointF(FortW - left - 4, y - 6) });
+                        }
+                    }
+                    else
+                    {   // collapsed: a heap with blocks tumbled all round it
+                        var mound = new RectangleF(10, floor - 15, FortW - 20, 22);
+                        using (var b = new LinearGradientBrush(mound, Color.White, Color.FromArgb(200, 218, 238), 80f))
+                            g.FillPie(b, mound.X, mound.Y, mound.Width, mound.Height * 1.4f, 180, 180);
+                        float[][] lie = { new float[] { 6, -5, -20 }, new float[] { 18, -12, 15 }, new float[] { 34, -16, -8 }, new float[] { 50, -13, 25 },
+                                          new float[] { 63, -6, -12 }, new float[] { 26, -6, 40 }, new float[] { 44, -6, -30 } };
+                        foreach (var l in lie) Block(g, l[0], floor - 8 + l[1] + 8, bw, bh, l[2]);
+                        using (var pole = new Pen(Color.FromArgb(105, 70, 40), 1.1f)) g.DrawLine(pole, 64, floor - 3, 76, floor - 10);
+                        using (var flag = new SolidBrush(Color.FromArgb(240, 180, 40)))
+                            g.FillPolygon(flag, new[] { new PointF(76, floor - 10), new PointF(80, floor - 3), new PointF(73, floor - 6) });
+                    }
+                }
+                return Downsample(big, FortW, FortH);
+            }
+        }
+
+        // Doodle's easel, with the family portrait on it: blank, pencil, blocked in, finished (in a gold frame).
+        public const int EaselW = 58, EaselH = 60;
+        public static Bitmap RenderEasel(int stage, Color[] hats, bool[] small)
+        {
+            using (var big = new Bitmap(EaselW * SS, EaselH * SS, PixelFormat.Format32bppPArgb))
+            {
+                using (var g = Graphics.FromImage(big))
+                {
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.ScaleTransform(SS, SS);
+                    using (var back = new Pen(Color.FromArgb(95, 62, 35), 2f)) g.DrawLine(back, 29, 30, 29, EaselH - 2);
+                    using (var wood = new Pen(Color.FromArgb(150, 100, 55), 2.2f))
+                    {
+                        wood.StartCap = wood.EndCap = LineCap.Round;
+                        g.DrawLine(wood, 14, 20, 6, EaselH - 1);
+                        g.DrawLine(wood, 44, 20, 52, EaselH - 1);
+                        g.DrawLine(wood, 7, 38, 51, 38);                       // the ledge
+                    }
+                    var cv = new RectangleF(3, 3, 52, 33);
+                    using (var paper = new SolidBrush(Color.FromArgb(252, 248, 236))) g.FillRectangle(paper, cv);
+                    int n = hats.Length;
+                    float sp = 46f / Math.Max(1, n);
+                    if (stage >= 2)
+                    {
+                        using (var sky = new LinearGradientBrush(new RectangleF(3, 3, 52, 22), Color.FromArgb(150, 200, 245), Color.FromArgb(215, 235, 252), 90f))
+                            g.FillRectangle(sky, 3, 3, 52, 22);
+                        using (var snow = new SolidBrush(Color.FromArgb(240, 246, 255))) g.FillRectangle(snow, 3, 25, 52, 11);
+                    }
+                    if (stage == 3) using (var sun = new SolidBrush(Color.FromArgb(255, 210, 80))) g.FillEllipse(sun, 44, 6, 7, 7);
+                    using (var pencil = new Pen(Color.FromArgb(150, 120, 120, 130), 0.6f))
+                    {
+                        if (stage == 1) g.DrawLine(pencil, 4, 26, 54, 25);
+                        for (int i = 0; i < n; i++)
+                        {
+                            float k = small[i] ? 0.72f : 1f;
+                            float cx = 6 + sp * (i + 0.5f), w = Math.Min(sp - 1.5f, 9.5f) * k, h = 15 * k, bot = 33;
+                            var body = new RectangleF(cx - w / 2, bot - h, w, h);
+                            if (stage == 1) { g.DrawEllipse(pencil, body); g.DrawEllipse(pencil, cx - w * 0.3f, bot - h * 0.6f, w * 0.6f, h * 0.5f); continue; }
+                            if (stage < 2) continue;
+                            using (var blk = new SolidBrush(Color.FromArgb(35, 38, 48))) g.FillEllipse(blk, body);
+                            if (stage < 3) continue;
+                            using (var wht = new SolidBrush(Color.White)) g.FillEllipse(wht, cx - w * 0.3f, bot - h * 0.62f, w * 0.6f, h * 0.55f);
+                            using (var org = new SolidBrush(Color.FromArgb(245, 150, 30)))
+                            {
+                                g.FillPolygon(org, new[] { new PointF(cx - 1.1f, bot - h * 0.72f), new PointF(cx + 1.1f, bot - h * 0.72f), new PointF(cx, bot - h * 0.6f) });
+                                g.FillEllipse(org, cx - w * 0.42f, bot - 1.2f, w * 0.35f, 1.6f);
+                                g.FillEllipse(org, cx + w * 0.07f, bot - 1.2f, w * 0.35f, 1.6f);
+                            }
+                            using (var eye = new SolidBrush(Color.White)) { g.FillEllipse(eye, cx - 2.2f * k, bot - h * 0.84f, 1.5f, 1.5f); g.FillEllipse(eye, cx + 0.7f * k, bot - h * 0.84f, 1.5f, 1.5f); }
+                            if (hats[i].A > 0) using (var hat = new SolidBrush(hats[i])) g.FillPie(hat, cx - w * 0.42f, bot - h - 1.6f, w * 0.84f, 5f * k, 180, 180);
+                        }
+                    }
+                    if (stage == 3)
+                    {
+                        using (var sig = new Pen(Color.FromArgb(160, 40, 60), 0.6f)) g.DrawBezier(sig, 44, 33.5f, 46, 31.5f, 48, 35, 51, 32.5f);   // signed
+                        using (var frame = new Pen(Color.FromArgb(205, 160, 50), 2f)) g.DrawRectangle(frame, cv.X, cv.Y, cv.Width, cv.Height);
+                    }
+                    else using (var edge = new Pen(Color.FromArgb(160, 140, 110), 0.9f)) g.DrawRectangle(edge, cv.X, cv.Y, cv.Width, cv.Height);
+                }
+                return Downsample(big, EaselW, EaselH);
+            }
+        }
+
+        // Wobble's little projects: a birdhouse, a sled, a bench. Stages 0-3 go together a piece at a time; 4 is in bits on the ground.
+        public const int BuildW = 40, BuildH = 38, Builds = 3, BuildStages = 5;
+        public static Bitmap RenderBuild(int kind, int stage)
+        {
+            using (var big = new Bitmap(BuildW * SS, BuildH * SS, PixelFormat.Format32bppPArgb))
+            {
+                using (var g = Graphics.FromImage(big))
+                {
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.ScaleTransform(SS, SS);
+                    float fl = BuildH - 1, cx = BuildW / 2f;
+                    var wood = Color.FromArgb(176, 122, 70); var dark = Color.FromArgb(120, 78, 42);
+                    var red = Color.FromArgb(205, 55, 50); var blue = Color.FromArgb(70, 120, 200);
+                    if (kind == 0)
+                    {   // birdhouse on a post
+                        if (stage == 4)
+                        {
+                            Plank(g, cx - 14, fl - 2, 22, 3, wood, dark, -4);
+                            Plank(g, cx + 2, fl - 7, 11, 9, Color.FromArgb(214, 170, 110), dark, 18);
+                            Roof(g, cx - 15, fl - 4, 13, 5, red, 160);
+                        }
+                        else
+                        {
+                            Plank(g, cx - 1.6f, fl - 20, 3.2f, 20, wood, dark, 0);
+                            if (stage >= 1) Plank(g, cx - 7, fl - 32, 14, 12, Color.FromArgb(214, 170, 110), dark, 0);
+                            if (stage >= 2) Roof(g, cx - 10, fl - 32, 20, 8, red, 0);
+                            if (stage >= 3)
+                            {
+                                using (var hole = new SolidBrush(Color.FromArgb(60, 40, 25))) g.FillEllipse(hole, cx - 2.4f, fl - 29, 4.8f, 4.8f);
+                                using (var perch = new Pen(dark, 1.1f)) g.DrawLine(perch, cx, fl - 23, cx + 4, fl - 23);
+                                using (var snow = new SolidBrush(Color.White)) g.FillEllipse(snow, cx - 7, fl - 41, 13, 3.4f);
+                            }
+                        }
+                    }
+                    else if (kind == 1)
+                    {   // a little sled
+                        if (stage == 4)
+                        {
+                            Runner(g, cx - 16, fl - 1, 0.8f, 12);
+                            Plank(g, cx - 2, fl - 3, 9, 2.4f, wood, dark, 25);
+                            Plank(g, cx + 8, fl - 2.5f, 9, 2.4f, wood, dark, -10);
+                            Runner(g, cx + 2, fl - 1, 0.8f, -6);
+                        }
+                        else
+                        {
+                            Runner(g, cx - 15, fl - 1, 1f, 0);
+                            if (stage >= 1) for (int k = 0; k < 4; k++) Plank(g, cx - 12 + k * 6.2f, fl - 9, 5.4f, 3, stage >= 3 && k % 2 == 1 ? red : wood, dark, 0);
+                            if (stage >= 2)
+                            {
+                                using (var rope = new Pen(Color.FromArgb(225, 200, 140), 0.9f)) g.DrawBezier(rope, cx + 13, fl - 8, cx + 17, fl - 18, cx + 9, fl - 20, cx + 5, fl - 10);
+                            }
+                            if (stage >= 3) using (var snow = new SolidBrush(Color.White)) g.FillEllipse(snow, cx - 10, fl - 11.5f, 9, 2.6f);
+                        }
+                    }
+                    else
+                    {   // a bench
+                        if (stage == 4)
+                        {
+                            Plank(g, cx - 16, fl - 3, 20, 3, wood, dark, -6);
+                            Plank(g, cx + 2, fl - 3, 14, 3, wood, dark, 8);
+                            Plank(g, cx - 4, fl - 7, 3, 9, dark, dark, 70);
+                        }
+                        else
+                        {
+                            var top = stage >= 3 ? blue : wood;
+                            Plank(g, cx - 13, fl - 11, 3, 11, dark, dark, 0);
+                            Plank(g, cx + 10, fl - 11, 3, 11, dark, dark, 0);
+                            if (stage >= 1) Plank(g, cx - 16, fl - 14, 32, 3.4f, top, dark, 0);
+                            if (stage >= 2)
+                            {
+                                Plank(g, cx - 15.5f, fl - 27, 2.6f, 27, dark, dark, 0);      // the back posts, right down to the ground
+                                Plank(g, cx + 12.9f, fl - 27, 2.6f, 27, dark, dark, 0);
+                                Plank(g, cx - 15, fl - 27, 30, 3.2f, top, dark, 0);
+                                Plank(g, cx - 15, fl - 21, 30, 3.2f, top, dark, 0);
+                            }
+                            if (stage >= 3) using (var snow = new SolidBrush(Color.White)) { g.FillEllipse(snow, cx - 15, fl - 29.5f, 12, 3f); g.FillEllipse(snow, cx + 2, fl - 16, 10, 2.6f); }
+                        }
+                    }
+                }
+                return Downsample(big, BuildW, BuildH);
+            }
+        }
+
+        static void Plank(Graphics g, float x, float y, float w, float h, Color c, Color edge, float angle)
+        {
+            var st = g.Save();
+            if (angle != 0) { g.TranslateTransform(x + w / 2, y + h / 2); g.RotateTransform(angle); g.TranslateTransform(-(x + w / 2), -(y + h / 2)); }
+            using (var b = new SolidBrush(c)) g.FillRectangle(b, x, y, w, h);
+            using (var p = new Pen(edge, 0.7f)) g.DrawRectangle(p, x, y, w, h);
+            g.Restore(st);
+        }
+
+        static void Roof(Graphics g, float x, float y, float w, float h, Color c, float angle)
+        {
+            var st = g.Save();
+            if (angle != 0) { g.TranslateTransform(x + w / 2, y); g.RotateTransform(angle); g.TranslateTransform(-(x + w / 2), -y); }
+            var pts = new[] { new PointF(x, y), new PointF(x + w, y), new PointF(x + w / 2, y - h) };
+            using (var b = new SolidBrush(c)) g.FillPolygon(b, pts);
+            using (var p = new Pen(Color.FromArgb(130, 35, 30), 0.8f)) g.DrawPolygon(p, pts);
+            g.Restore(st);
+        }
+
+        static void Runner(Graphics g, float x, float y, float scale, float angle)
+        {
+            var st = g.Save();
+            g.TranslateTransform(x, y);
+            if (angle != 0) g.RotateTransform(angle);
+            g.ScaleTransform(scale, scale);
+            using (var p = new Pen(Color.FromArgb(150, 160, 175), 1.6f))
+            {
+                p.StartCap = p.EndCap = LineCap.Round;
+                g.DrawLine(p, 0, 0, 26, 0);
+                g.DrawArc(p, 22, -8, 8, 8, 90, -180);
+                g.DrawLine(p, 6, 0, 6, -5); g.DrawLine(p, 20, 0, 20, -5);
+            }
+            g.Restore(st);
+        }
+
+        // A snow pile to hide in: a little heap, a bigger heap, a proper mound.
+        public const int PileW = 44, PileH = 30, PileStages = 3;
+        public static Bitmap RenderPile(int stage)
+        {
+            using (var big = new Bitmap(PileW * SS, PileH * SS, PixelFormat.Format32bppPArgb))
+            {
+                using (var g = Graphics.FromImage(big))
+                {
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.ScaleTransform(SS, SS);
+                    float w = stage == 0 ? 20 : stage == 1 ? 32 : 42, h = stage == 0 ? 9 : stage == 1 ? 18 : 27;
+                    float cx = PileW / 2f, bot = PileH - 0.5f;
+                    var lumps = stage == 0 ? new[] { new[] { 0f, 1f, 1f } }
+                              : stage == 1 ? new[] { new[] { -0.25f, 0.8f, 0.62f }, new[] { 0.22f, 1f, 0.66f } }
+                              : new[] { new[] { -0.3f, 0.72f, 0.5f }, new[] { 0.28f, 0.8f, 0.52f }, new[] { 0f, 1f, 0.6f } };
+                    foreach (var pass in new[] { 0, 1 })
+                        foreach (var l in lumps)
+                        {
+                            float lw = w * l[2], lh = h * l[1], lx = cx + l[0] * w - lw / 2;
+                            var r = new RectangleF(lx, bot - lh, lw, lh * 2);
+                            if (pass == 0) using (var p = new Pen(Color.FromArgb(140, 162, 190), 1.6f)) g.DrawPie(p, r.X, r.Y, r.Width, r.Height, 180, 180);
+                            else using (var b = new LinearGradientBrush(new RectangleF(lx, bot - lh, lw, lh + 0.1f), Color.White, Color.FromArgb(200, 218, 238), 80f))
+                                g.FillPie(b, r.X, r.Y, r.Width, r.Height, 180, 180);
+                        }
+                    using (var sp = new SolidBrush(Color.FromArgb(200, 255, 255, 255)))
+                        if (stage == 2) { g.FillEllipse(sp, cx - 10, bot - 21, 4, 2.4f); g.FillEllipse(sp, cx + 6, bot - 17, 3, 2f); }
+                }
+                return Downsample(big, PileW, PileH);
+            }
+        }
+
+        // A little camera, held up by whoever's taking the photo.
+        public const int CamW = 16, CamH = 12;
+        public static Bitmap RenderCamera(bool right)
+        {
+            using (var big = new Bitmap(CamW * SS, CamH * SS, PixelFormat.Format32bppPArgb))
+            {
+                using (var g = Graphics.FromImage(big))
+                {
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.ScaleTransform(SS, SS);
+                    if (!right) { g.TranslateTransform(CamW, 0); g.ScaleTransform(-1, 1); }
+                    using (var body = new SolidBrush(Color.FromArgb(60, 64, 76))) g.FillRectangle(body, 1.5f, 3.5f, 12, 7.5f);
+                    using (var top = new SolidBrush(Color.FromArgb(60, 64, 76))) g.FillRectangle(top, 3.5f, 2f, 4, 2);
+                    using (var lens = new SolidBrush(Color.FromArgb(40, 42, 50))) g.FillEllipse(lens, 10.5f, 4.6f, 5, 5.4f);
+                    using (var glass = new SolidBrush(Color.FromArgb(120, 180, 240))) g.FillEllipse(glass, 11.8f, 5.8f, 2.6f, 3f);
+                    using (var fl = new SolidBrush(Color.FromArgb(250, 240, 200))) g.FillRectangle(fl, 9.5f, 2.4f, 2.4f, 1.6f);
+                    using (var edge = new Pen(Color.FromArgb(230, 255, 255, 255), 0.7f)) g.DrawRectangle(edge, 1.5f, 3.5f, 12, 7.5f);
+                }
+                return Downsample(big, CamW, CamH);
+            }
+        }
+
+        static void Block(Graphics g, float x, float y, float w, float h, float angle)
+        {
+            var st = g.Save();
+            if (angle != 0) { g.TranslateTransform(x + w / 2, y + h / 2); g.RotateTransform(angle); g.TranslateTransform(-(x + w / 2), -(y + h / 2)); }
+            var rect = new RectangleF(x + 0.3f, y + 0.3f, w - 0.6f, h - 0.6f);
+            using (var b = new LinearGradientBrush(rect, Color.White, Color.FromArgb(198, 216, 238), 75f)) g.FillRectangle(b, rect);
+            using (var p = new Pen(Color.FromArgb(140, 162, 190), 0.8f)) g.DrawRectangle(p, rect.X, rect.Y, rect.Width, rect.Height);
+            g.Restore(st);
+        }
+
         // A soft little cloud of warm breath.
         public static Bitmap RenderPuff(int w, int h)
         {
@@ -1486,9 +1815,9 @@ namespace DesktopPenguins
         public const int BlanketW = 180, BlanketH = 14;
 
         // The truce picnic: a red-and-white checked blanket with a few fish laid out on it.
-        public static Bitmap RenderBlanket()
+        public static Bitmap RenderBlanket(int w = BlanketW)
         {
-            int w = BlanketW, h = BlanketH;
+            int h = BlanketH;
             using (var big = new Bitmap(w * SS, h * SS, PixelFormat.Format32bppPArgb))
             {
                 using (var g = Graphics.FromImage(big))
@@ -1507,8 +1836,14 @@ namespace DesktopPenguins
                     }
                     g.Restore(st);
                     using (var edge = new Pen(Color.FromArgb(170, 40, 45), 1.2f)) g.DrawPolygon(edge, cloth);
-                    Art.Fish(g, w / 2f - 22, h / 2f, 10, 18);
-                    Art.Fish(g, w / 2f + 20, h / 2f, 170, 18);
+                    // a fish laid out every so often along it, a mug of cocoa in the middle
+                    int n = Math.Max(1, (int)((w - 40) / 62f));
+                    for (int i = 0; i < n; i++)
+                    {
+                        float fx = w / 2f + (i - (n - 1) / 2f) * 62f;
+                        if (Math.Abs(fx - w / 2f) < 20) fx += fx >= w / 2f ? 22 : -22;
+                        Art.Fish(g, fx, h / 2f, i % 2 == 0 ? 10 : 170, 18);
+                    }
                     using (var mug = new SolidBrush(Color.FromArgb(245, 200, 90))) g.FillEllipse(mug, w / 2f - 4, 3, 8, 7);
                 }
                 return Downsample(big, w, h);
@@ -1979,7 +2314,7 @@ namespace DesktopPenguins
             new[] { "Bubbles", "Bolt" },       // the captain and his first mate
             new[] { "Doodle", "Mochi" },       // the artist and her favourite (well-fed) model
         };
-        static readonly string[][] RivalPairs = {
+        public static readonly string[][] RivalPairs = {
             new[] { "Puddle", "Ziggy" },       // the two fast ones
             new[] { "Pebble", "Ziggy" },       // Ziggy keeps waking Pebble up
             new[] { "Ziggy", "Bubbles" },      // the two leaders: the real feud between the families
@@ -2198,6 +2533,8 @@ namespace DesktopPenguins
         public bool HugNap, Wobbly;           // group hug: fell asleep in it / losing balance in a squeeze
         public int Shiver;                    // family huddle: brrr, still cold
         public int Pose;                      // at a meeting: what it's doing (see MeetFrame)
+        public float GigV, GigA, GigB;        // at a show: walking speed, and two spots of its own (home, the snow pile...)
+        public int GigStep;
         public float X, Y, Vx, Vy, Speed;   // X = centre, Y = feet (screen coords)
         public int Dir = 1;                 // 1 right, -1 left
         public int State;
@@ -2314,6 +2651,8 @@ namespace DesktopPenguins
         public bool PebbleNaps;
         public SpriteWindow Flash;
         public IntPtr FlashBmp;
+        public Penguin Snapper;               // taking the photo (null: the self-timer)
+        public SpriteWindow Cam;
         public int FX, FY;
     }
 
@@ -2379,7 +2718,38 @@ namespace DesktopPenguins
         public int Caught;                    // ...and when they got there (0 = not yet)
         public List<Penguin> Crew;            // the picnic: everyone
         public SpriteWindow Blanket;
+        public IntPtr BlanketHbm;             // drawn to fit everyone at the picnic
+        public int Build = -1, BuildStage, BuildShown = -1;   // the art critique: what Wobble's making
+        public SpriteWindow BuildWin;
+        public float BuildX;
+        public int BlanketW;
         public int Floor;
+    }
+
+    // One of them hosts something of their own: storytime, a sing-along, a snow fort...
+    class Gig
+    {
+        public int Kind, T, Wait = 500, Phase, Step, Mark, Dir = 1, Floor, FortStage = -1, FortShown = -1, Last = -1;
+        public Penguin Host;
+        public List<Penguin> Crew = new List<Penguin>();     // the host first
+        public List<Penguin> Order;                          // storytime: who nods off when
+        public Penguin Odd;                                  // copycat: who got it wrong
+        public float Center;
+        public bool Frost;
+        public SpriteWindow Fort;
+        public SpriteWindow Easel, Pot;                      // Doodle's easel, Mochi's pot
+        public IntPtr[] Pics;                                // the portrait as it comes along
+        public int Pic = -1, PicShown = -1, Sub;
+        public float EaselX, PotX;
+        public Dictionary<Penguin, SpriteWindow> Piles = new Dictionary<Penguin, SpriteWindow>();   // hide and seek: everyone's snow pile
+    }
+
+    // Something left standing for a while afterwards (Wobble's birdhouse...), then fading away.
+    class Prop
+    {
+        public SpriteWindow Win;
+        public IntPtr Hbm;
+        public int X, Y, Life;
     }
 
     class Floaty
@@ -2420,7 +2790,8 @@ namespace DesktopPenguins
                   GOGGLE = 61, HATFIX = 62, SLEEPWALK = 63, LISTEN = 64, IDLE = 65,
                   PILLOW = 66, GRUMP = 67, SCARF = 68, VISIT = 69, REPAIR = 70, SHOWOFF = 71, CLAP = 72,
                   ATTN = 74, INSPECT = 75, CHECKPIP = 76, SNEAK = 77, STARTLE = 78, HOLD = 79, ICEFISH = 80, FISHWATCH = 81,
-                  MEET = 82;              // a get-together across the fence (driven by UpdateMeetings)
+                  MEET = 82,              // a get-together across the fence (driven by UpdateMeetings)
+                  GIG = 83;               // someone's own show: storytime, a concert... (driven by UpdateGigs)
         const int W = Art.W, H = Art.H;
         const int ShooTicks = 2000;    // ~60 s
 
@@ -2468,7 +2839,6 @@ namespace DesktopPenguins
                   MeetCute = 5, DateMeet = 6, Balcony = 7, Picnic = 8;
         // Pip and Pearl: have they met yet, and how many secret dates (and getting-caughts) since the last picnic
         int romance, dates, savedRomance = -1, savedDates = -1;
-        IntPtr blanketHbm;
         int judgeAt;                                    // a snowman's just been finished: Doodle will be over to "critique" it
         const string SettingsKey = @"Software\DesktopPenguins";
         readonly List<string> unusedNames = new List<string>(RandomPool);
@@ -2489,6 +2859,14 @@ namespace DesktopPenguins
         Photo photo;
         Bedtime bedtime;
         Dinner dinner;
+        // The Frostbites' own family activity, running alongside the family's on their side of the screen.
+        // (Update and End work on the plain fields; FrostSide swaps these in for the length of a call.)
+        Huddle fHuddle; Photo fPhoto; Bedtime fBedtime; Dinner fDinner; Hug fHug; Parade fParade;
+        bool frostTurn, twinStart, wasTwin;
+        int twinCool;
+        object twinOf;
+        readonly List<int> frostBag = new List<int>();   // the Frostbites' own picks, in turns
+        int lastFrostPick = -1;
         Movie movie;
         int movieCool;
         bool music;                         // something's playing: dance!
@@ -2505,7 +2883,15 @@ namespace DesktopPenguins
         int lastDinner = -1000000;
         readonly IntPtr[] fishHbm = new IntPtr[2];
         readonly IntPtr[] holeHbm = new IntPtr[3];
-        readonly IntPtr[] floatHbm = new IntPtr[4];
+        readonly IntPtr[] floatHbm = new IntPtr[5];      // hearts, snowflake, puff, music note
+        readonly IntPtr[] fortHbm = new IntPtr[SnowArt.FortStages];
+        readonly IntPtr[] pileHbm = new IntPtr[SnowArt.PileStages];
+        readonly IntPtr[,] buildHbm = new IntPtr[SnowArt.Builds, SnowArt.BuildStages];
+        readonly List<Prop> props = new List<Prop>();
+        int lastBuild = -1;
+        readonly IntPtr[] camHbm = new IntPtr[2];
+        int cookTurn, fCookTurn, photoTurn, fPhotoTurn;   // who cooks / takes the photo next, each family
+        readonly List<Gig> gigs = new List<Gig>();
         readonly List<Floaty> floaties = new List<Floaty>();
         const int FloatW = 14, FloatH = 13;
         IntPtr bucketHbm;
@@ -2514,6 +2900,10 @@ namespace DesktopPenguins
         readonly List<int> activityBag = new List<int>();   // shuffled turns for the automatic activities
         int lastActivity = -1;
         int lastBusy;                       // the last tick a group activity was going on
+        int dueSince;                       // when the free time ran out (a group activity is due)
+        int lastIdleHuddle = -100000;       // the you've-gone-quiet huddle: not over and over
+        // Ziggy is hardly ever standing still, so when one of his moments with Pip comes up, it keeps trying for ~10 s
+        int wantCheckPip, wantSneak, wantInspect, wantPiggy, wantLesson;
         const int FreeTime = 2000;          // ~60 s of free time between group activities
         bool scarfOnPip;                    // Waddles has lent Pip her scarf
         int scarfSince = -100000;
@@ -2560,11 +2950,19 @@ namespace DesktopPenguins
             for (int i = 0; i < holeHbm.Length; i++)
                 using (var b = SnowArt.RenderHole(i)) holeHbm[i] = Art.ToHBitmap(b);
             for (int i = 0; i < floatHbm.Length; i++)
-                using (var b = i == 2 ? SnowArt.RenderFlake(FloatW, FloatH) : i == 3 ? SnowArt.RenderPuff(FloatW, FloatH)
+                using (var b = i == 2 ? SnowArt.RenderFlake(FloatW, FloatH) : i == 3 ? SnowArt.RenderPuff(FloatW, FloatH) : i == 4 ? SnowArt.RenderNote(FloatW, FloatH)
                              : SnowArt.RenderHeart(FloatW, FloatH, i == 0 ? Color.FromArgb(240, 60, 90) : Color.FromArgb(255, 135, 170)))
                     floatHbm[i] = Art.ToHBitmap(b);
             using (var b = SnowArt.RenderBucket()) bucketHbm = Art.ToHBitmap(b);
-            using (var b = SnowArt.RenderBlanket()) blanketHbm = Art.ToHBitmap(b);
+            for (int i = 0; i < SnowArt.FortStages; i++)
+                using (var b = SnowArt.RenderFort(i)) fortHbm[i] = Art.ToHBitmap(b);
+            for (int k = 0; k < SnowArt.Builds; k++)
+                for (int i = 0; i < SnowArt.BuildStages; i++)
+                    using (var b = SnowArt.RenderBuild(k, i)) buildHbm[k, i] = Art.ToHBitmap(b);
+            for (int i = 0; i < SnowArt.PileStages; i++)
+                using (var b = SnowArt.RenderPile(i)) pileHbm[i] = Art.ToHBitmap(b);
+            for (int i = 0; i < 2; i++)
+                using (var b = SnowArt.RenderCamera(i == 1)) camHbm[i] = Art.ToHBitmap(b);
             for (int i = 0; i < BubbleArt.Count; i++)
                 using (var b = BubbleArt.Render(i)) bubbleHbm[i] = Art.ToHBitmap(b);
             screenDC = Native.GetDC(IntPtr.Zero);
@@ -2590,9 +2988,13 @@ namespace DesktopPenguins
             }
             tray.Text = "Desktop Penguins";
             menu = new ContextMenuStrip();
+            var bookItem = new ToolStripMenuItem("Penguin book…", null, delegate { OpenBook(null, 0); });
+            bookItem.Font = new Font(bookItem.Font, FontStyle.Bold);
+            menu.Items.Add(bookItem);
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Add a penguin", null, delegate { target = Math.Min(target + 1, 60); });
             menu.Items.Add("Remove a penguin", null, delegate { target = Math.Max(target - 1, MinPenguins); });
-            var followItem = new ToolStripMenuItem("Follow the mouse");
+            followItem = new ToolStripMenuItem("Follow the mouse");
             followItem.CheckOnClick = true;
             followItem.CheckedChanged += delegate { follow = followItem.Checked; };
             menu.Items.Add(followItem);
@@ -2605,7 +3007,7 @@ namespace DesktopPenguins
                 catch { startItem.Checked = StartsWithWindows(); }   // couldn't write the setting: show what's really there
             };
             menu.Items.Add(startItem);
-            var frostItem = new ToolStripMenuItem("The Frostbites (neighbours)");
+            frostItem = new ToolStripMenuItem("The Frostbites (neighbours)");
             frostItem.Checked = frostOn;
             frostItem.CheckOnClick = true;
             frostItem.CheckedChanged += delegate { frostOn = frostItem.Checked; SaveFrostOn(frostOn); };
@@ -2631,12 +3033,953 @@ namespace DesktopPenguins
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Exit", null, delegate { Quit(); });
             tray.ContextMenuStrip = menu;
+            tray.DoubleClick += delegate { OpenBook(null, 0); };
             tray.Visible = true;
 
             timer = new Timer();
             timer.Interval = 30;
             timer.Tick += OnTick;
             timer.Start();
+        }
+
+        // ---------------------------------------------------------------- the penguin book
+        // Right-click a penguin (or double-click the tray icon): who's who, a button for everything, and the schedule.
+        PenguinBook book;
+        ToolStripMenuItem frostItem, followItem;
+
+        void OpenBook(Penguin p, int page)
+        {
+            if (book == null || book.IsDisposed) book = new PenguinBook(this);
+            book.ShowPage(page, p != null ? p.Name : null);
+            if (!book.Visible) book.Show();
+            if (book.WindowState == FormWindowState.Minimized) book.WindowState = FormWindowState.Normal;
+            book.Activate();
+        }
+
+        static readonly string[] StateNames = {
+            "falling", "walking", "looking around", "flying", "waving", "asleep", "belly-sliding", "dancing",
+            "being held", "flying through the air", "curious about your cursor", "saying hi", "riding piggyback", "climbing", "away",
+            "on the way somewhere", "building a snowman", "admiring the snowman", "getting ready", "pulling the rope", "watching", "yawning", "swaying",
+            "flat on their face", "seeing stars", "being petted", "following the leader", "in a snowball fight", "hopping up", "partying", "flying over", "helping someone up", "hugging", "high-fiving", "walking with a friend", "napping beside a friend", "running to catch someone",
+            "racing", "cheering", "in a staring contest", "blinking", "sulking", "lobbing a snowball", "shaking it off", "shaking hands", "standing guard", "jealous",
+            "teasing", "making up", "saying good game", "huddling up", "in the family photo", "tucked in bed", "tucking someone in", "guarding the beds", "eating dinner", "cooking dinner", "grooving to the music", "watching the video", "peeking at a window", "striking a pose",
+            "fixing goggles", "fixing hard hat", "sleepwalking", "listening to music", "just standing about",
+            "napping on a pillow", "grumpy", "lending a scarf", "doing the rounds", "repairing something", "showing off", "clapping", "busy",
+            "standing to attention", "inspecting the troops", "checking on Pip", "sneaking up", "startled!", "waiting", "ice fishing", "watching the fishing",
+            "at a get-together", "at a family show" };
+        static readonly string[] MeetNames = { "leaders' stand-off", "slide race", "snack stand-off", "art critique", "tea for two",
+            "meet-cute", "secret date", "balcony scene", "truce picnic", "snowman judging" };
+
+        string Doing(Penguin p)
+        {
+            var m = p.Job as Meeting;
+            if (p.State == MEET && m != null) return "at the " + MeetNames[m.Kind];
+            var gz = p.Job as Gig;
+            if (p.State == GIG && gz != null) return gz.Host == p ? "hosting the " + GigNames[gz.Kind - GigFirst] : "at " + gz.Host.Name + "'s " + GigNames[gz.Kind - GigFirst];
+            string s = p.State >= 0 && p.State < StateNames.Length ? StateNames[p.State] : "busy";
+            if (p.Rider != null) s += ", " + p.Rider.Name + " on top";
+            return s;
+        }
+
+        // A rough fingerprint of what everyone's doing: did a button actually start something?
+        string Snapshot()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var p in penguins)
+                sb.Append(p.Name).Append(p.State).Append(',').Append(p.Job == null ? 0 : p.Job.GetHashCode()).Append(',').Append(p.Rider != null).Append(p.HopOnto != null).Append(';');
+            sb.Append(snow == null ? 0 : snow.GetHashCode()).Append(tug != null).Append(parade != null).Append(fight != null).Append(towers.Count)
+              .Append(party != null).Append(hug != null).Append(TwinOn()).Append(huddle != null).Append(photo != null).Append(bedtime != null).Append(dinner != null)
+              .Append(meetings.Count).Append(inspect != null).Append(race != null).Append(scarfOnPip).Append(strays.Count).Append(gigs.Count);
+            return sb.ToString();
+        }
+
+        class BufferedPanel : Panel
+        {
+            public BufferedPanel() { DoubleBuffered = true; ResizeRedraw = true; }
+        }
+
+        class PenguinBook : Form
+        {
+            readonly PenguinApp app;
+            static readonly Color Bg = Color.FromArgb(28, 32, 44), Card = Color.FromArgb(36, 41, 56), CardHi = Color.FromArgb(52, 59, 80),
+                                  Line = Color.FromArgb(62, 70, 92), Gold = Color.FromArgb(255, 214, 70), Pink = Color.FromArgb(255, 140, 170),
+                                  Red = Color.FromArgb(255, 120, 90), Amber = Color.FromArgb(255, 176, 90), Dim = Color.FromArgb(150, 160, 180),
+                                  Ice = Color.FromArgb(140, 200, 255), Warm = Color.FromArgb(255, 200, 140), Green = Color.FromArgb(130, 224, 150),
+                                  Ink = Color.FromArgb(232, 236, 244);
+            readonly Font tabF = new Font("Segoe UI", 11f, FontStyle.Bold), bigF = new Font("Segoe UI", 17f, FontStyle.Bold),
+                          headF = new Font("Segoe UI", 10.5f, FontStyle.Bold), bodyF = new Font("Segoe UI", 9.5f),
+                          boldF = new Font("Segoe UI", 9.5f, FontStyle.Bold), smallF = new Font("Segoe UI", 8.5f),
+                          smallB = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            static readonly string[] TabNames = { "Penguins", "Actions", "Activities" };
+            readonly Rectangle[] tabRects = new Rectangle[3];
+            readonly Control[] pages = new Control[3];
+            int page;
+            readonly Timer refresh = new Timer();
+            readonly ToolTip tips = new ToolTip();
+
+            // page 1: who's who
+            readonly ListBox list = new ListBox();
+            readonly BufferedPanel card = new BufferedPanel();
+            readonly List<string> rowKeys = new List<string>();
+            readonly Dictionary<int, Bitmap> faces = new Dictionary<int, Bitmap>();
+            string sel;
+
+            // page 2: buttons
+            readonly FlowLayoutPanel acts = new FlowLayoutPanel();
+            readonly Label status = new Label();
+            readonly List<KeyValuePair<Button, Func<string>>> liveText = new List<KeyValuePair<Button, Func<string>>>();
+
+            // page 3: the schedule
+            readonly BufferedPanel sumBar = new BufferedPanel(), sched = new BufferedPanel();
+            readonly Panel schedScroll = new Panel();
+            class Row { public string Name, Who, When, Chance, Cool; public Func<string> Now; public bool Head; public int H; }
+            readonly List<Row> rows = new List<Row>();
+            static readonly int[] ColX = { 10, 150, 272, 516, 624, 694 }, ColW = { 134, 116, 236, 100, 64, 62 };
+
+            public PenguinBook(PenguinApp owner)
+            {
+                app = owner;
+                Text = "Penguin book";
+                FormBorderStyle = FormBorderStyle.FixedSingle;
+                MaximizeBox = false;
+                StartPosition = FormStartPosition.CenterScreen;
+                ClientSize = new Size(820, 580);
+                BackColor = Bg;
+                ForeColor = Ink;
+                Font = bodyF;
+                DoubleBuffered = true;
+                TopMost = true;
+                KeyPreview = true;
+                for (int i = 0; i < 3; i++) tabRects[i] = new Rectangle(14 + i * 132, 8, 124, 32);
+
+                BuildPenguins();
+                BuildActions();
+                BuildActivities();
+                for (int i = 0; i < 3; i++) { pages[i].Bounds = new Rectangle(0, 48, 820, 532); Controls.Add(pages[i]); }
+                ShowPage(0, null);
+
+                refresh.Interval = 500;
+                refresh.Tick += delegate { Live(); };
+                refresh.Start();
+            }
+
+            protected override void OnKeyDown(KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Escape) Close();
+                else if (e.Control && e.KeyCode == Keys.Tab) ShowPage((page + (e.Shift ? 2 : 1)) % 3, null);
+                else if (e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D3 && e.Alt) ShowPage(e.KeyCode - Keys.D1, null);
+                base.OnKeyDown(e);
+            }
+
+            protected override void OnFormClosed(FormClosedEventArgs e)
+            {
+                refresh.Stop(); refresh.Dispose(); tips.Dispose();
+                foreach (var b in faces.Values) b.Dispose();
+                faces.Clear();
+                tabF.Dispose(); bigF.Dispose(); headF.Dispose(); bodyF.Dispose(); boldF.Dispose(); smallF.Dispose(); smallB.Dispose();
+                base.OnFormClosed(e);
+            }
+
+            public void ShowPage(int n, string who)
+            {
+                page = n;
+                for (int i = 0; i < 3; i++) pages[i].Visible = i == n;
+                if (who != null) sel = who;
+                Live();
+                Invalidate(new Rectangle(0, 0, ClientSize.Width, 48));
+            }
+
+            protected override void OnMouseDown(MouseEventArgs e)
+            {
+                for (int i = 0; i < 3; i++) if (tabRects[i].Contains(e.Location)) ShowPage(i, null);
+                base.OnMouseDown(e);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                for (int i = 0; i < 3; i++)
+                {
+                    var r = tabRects[i];
+                    if (i == page)
+                        using (var b = new SolidBrush(Card)) g.FillRectangle(b, r);
+                    TextRenderer.DrawText(g, (i + 1) + "  " + TabNames[i], tabF, r, i == page ? Gold : Dim,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                    if (i == page)
+                        using (var b = new SolidBrush(Gold)) g.FillRectangle(b, r.X + 10, r.Bottom - 3, r.Width - 20, 3);
+                }
+                string hint = "right-click a penguin to open its page  ·  Esc closes";
+                TextRenderer.DrawText(g, hint, smallF, new Rectangle(420, 8, 388, 32), Dim, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                using (var p = new Pen(Line)) g.DrawLine(p, 0, 47, ClientSize.Width, 47);
+            }
+
+            void Live()
+            {
+                if (IsDisposed) return;
+                if (page == 0) { SyncList(); card.Invalidate(); }
+                else if (page == 1)
+                {
+                    foreach (var kv in liveText) { string t = kv.Value(); if (kv.Key.Text != t) kv.Key.Text = t; }
+                    if (app.forceSeq != shownSeq) { shownSeq = app.forceSeq; Say(app.forceMsg, app.forceOk ? Green : Amber); }
+                    else if (app.forceTry != null) Say("Getting everyone ready for: " + app.forceName + "...", Ink);
+                }
+                else { sumBar.Invalidate(); sched.Invalidate(); }
+            }
+
+            static string Secs(int t)
+            {
+                int s = Math.Max(0, t) * 30 / 1000;
+                if (s < 90) return s + " s";
+                if (s < 5400) return (s / 60) + " min";
+                return (s / 3600) + " h " + (s / 60 % 60) + " min";
+            }
+
+            // ============================================================ page 1: penguins
+
+            static readonly Dictionary<string, string[]> Info = new Dictionary<string, string[]> {
+                // he/she, role, what they're like, things they do
+                { "Pebble", new[] { "he", "the sleepy one",
+                    "Naps whenever he can and ambles about slowly. Pet him for long enough and he dozes off right there. He and Mochi next door are rivals over snacks... though they usually end up napping side by side.",
+                    "Fetches his pillow for a proper nap|Ice fishing (and nodding off over the rod)|Snack stand-offs with Mochi|Hosts storytime (and nods off last)|Cooks dinner (and dozes off at the stove)" } },
+                { "Waddles", new[] { "she", "the gentle mom figure",
+                    "Friendly to everyone: waves a lot, notices you first and loves being petted. She keeps an eye on the whole family, and she secretly gets on very well with Juniper next door.",
+                    "Does the rounds, saying hi to everyone|Lends Pip her scarf when he's cold|Tea with Juniper (it calms the feud)|Ice fishing, twice as keen as most|Plays along with Pip's parades|Leads the sing-along|Cooks the family dinner" } },
+                { "Wobble", new[] { "he", "the clumsy fixer",
+                    "Trips over nothing and fumbles his climbs, hence the hard hat. He's handy, though, and always fixing something. He's Puddle's biggest fan, and Doodle's favourite thing to critique.",
+                    "Trips and face-plants|Fixes the snowman, and walls he walks into|Applauds Puddle's slides|Builds a birdhouse, a sled or a bench while Doodle critiques|Builds a snow fort (it falls on him)|Takes the family photo (eventually)" } },
+                { "Puddle", new[] { "she", "the slider",
+                    "Belly-slides everywhere, as fast as she can, and always has to show off afterwards. Her goggles slip down for the big slides. She has a flirty racing rivalry with Bolt.",
+                    "Belly-slides, then strikes a pose|Pulls her goggles down for a slide|Slide races with Bolt|Runs the slide train" } },
+                { "Ziggy", new[] { "he", "the cool dad figure · leader",
+                    "Hyper and in charge. He dances, hops, flies and hurries everywhere, and he's too busy for long pets. He leads every family game, keeps watch over Pip, and has a real feud with Captain Bubbles next door.",
+                    "Leads snowmen, parades and tug of war|Inspects the troops|Checks on Pip, guards him while he sleeps|Piggyback rides and slide lessons for Pip|Stand-offs with Captain Bubbles|Plays a guitar concert|Cooks dinner at top speed" } },
+                { "Pip", new[] { "he", "the little brother",
+                    "Small and quick, with little steps. He tags along after the big ones and copies whatever they do. He's the Romeo of the story, sweet on Pearl from the family next door.",
+                    "Copies the big ones' habits|Sneaks up on Ziggy|Rides piggyback on Ziggy|Tries to lead his own parade|Secret dates with Pearl, and the balcony scene|Plays copycat with the family" } },
+                { "Bubbles", new[] { "he", "the captain · leader",
+                    "The Frostbites' captain: a brisk march, a love of climbing up high to keep watch, and no time at all for cuddles. Ziggy is his one true rival, and he won't shake hands while the feud is on.",
+                    "Keeps watch from the window tops|Leads the Frostbites in the versus games|Stand-offs with Ziggy|Runs drill practice" } },
+                { "Juniper", new[] { "she", "the gentle mom figure",
+                    "Slow and steady, always knitting, quick to wave and very fond of a cuddle. Over tea with Waddles, she's quietly working on a truce between the families.",
+                    "Knits|Tea with Waddles (it calms the feud)|Waves at everyone|Hosts a knitting circle|Cooks the Frostbites' dinner" } },
+                { "Bolt", new[] { "he", "the sporty show-off",
+                    "Fast and always warming up, with plenty of slides and hops. He can't resist challenging Puddle to a race.",
+                    "Slides and hops a lot|Slide races with Puddle|Never sits still for long|Leads a workout|Cooks dinner at top speed" } },
+                { "Doodle", new[] { "she", "the artist",
+                    "Watches everything and sketches it. She's a bit aloof, and gives a sharp \"hmph\" if you pet her for too long. She critiques Wobble's work harshly and is secretly a fan.",
+                    "Sketches|Judges every new snowman|Art critiques with Wobble|Paints the family portrait|Takes the Frostbites' photo" } },
+                { "Mochi", new[] { "she", "the foodie",
+                    "Snacks, naps, and is never in a hurry. She's Pebble's rival over food, and the two usually make peace with a nap.",
+                    "Snacks|Naps|Snack stand-offs with Pebble|Holds a taste test|Cooks dinner (tastes it first)" } },
+                { "Pearl", new[] { "she", "the little sister",
+                    "The youngest Frostbite: small and bouncy, tagging along after her family. She's the Juliet of the story, and she likes to wait on a window top for Pip to fly up.",
+                    "Tags along and copies the big ones|Waits on window-top balconies|Secret dates with Pip|Plays hide and seek" } },
+            };
+
+            static string Wears(int acc)
+            {
+                switch (acc)
+                {
+                    case Art.Nightcap: return "a nightcap";
+                    case Art.Scarf: return "a scarf";
+                    case Art.HardHat: return "a hard hat";
+                    case Art.Goggles: return "swim goggles";
+                    case Art.Headphones: return "headphones";
+                    case Art.Propeller: return "a propeller cap";
+                    case Art.SailorCap: return "a sailor cap";
+                    case Art.Shawl: return "a knitted shawl";
+                    case Art.Sweatband: return "a sweatband";
+                    case Art.Beret: return "a beret";
+                    case Art.Bow: return "a bow";
+                    case Art.EggShell: return "an egg-shell hat";
+                }
+                return "nothing special";
+            }
+
+            string Clan(Penguin p) { return IsCore(p) ? "The family" : IsFrost(p) ? "The Frostbites" : "Visitor"; }
+
+            Bitmap Face(int acc)
+            {
+                Bitmap b;
+                if (!faces.TryGetValue(acc, out b)) { b = Art.Render(Art.Stand, acc); faces[acc] = b; }
+                return b;
+            }
+
+            List<Penguin> Ordered()
+            {
+                var l = new List<Penguin>();
+                foreach (var n in CoreNames) { var p = app.Core(n); if (p != null) l.Add(p); }
+                foreach (var n in FrostNames) { var p = app.Core(n); if (p != null) l.Add(p); }
+                foreach (var p in app.penguins) if (!l.Contains(p)) l.Add(p);
+                return l;
+            }
+
+            void BuildPenguins()
+            {
+                var pg = new Panel { BackColor = Bg };
+                list.Bounds = new Rectangle(12, 10, 214, 512);
+                list.BorderStyle = BorderStyle.None;
+                list.BackColor = Card;
+                list.ForeColor = Ink;
+                list.DrawMode = DrawMode.OwnerDrawFixed;
+                list.ItemHeight = 42;
+                list.IntegralHeight = false;
+                list.DrawItem += DrawRow;
+                list.SelectedIndexChanged += delegate
+                {
+                    if (list.SelectedIndex >= 0) { sel = (string)list.Items[list.SelectedIndex]; card.Invalidate(); }
+                };
+                card.Bounds = new Rectangle(236, 10, 572, 512);
+                card.BackColor = Card;
+                card.Paint += PaintCard;
+                pg.Controls.Add(list);
+                pg.Controls.Add(card);
+                pages[0] = pg;
+            }
+
+            string RowKey(Penguin p) { return p.Name + "|" + Doing(p); }
+            string Doing(Penguin p) { return app.Doing(p); }
+
+            void SyncList()
+            {
+                var l = Ordered();
+                bool same = l.Count == list.Items.Count;
+                for (int i = 0; same && i < l.Count; i++) same = (string)list.Items[i] == l[i].Name;
+                if (!same)
+                {
+                    list.BeginUpdate();
+                    list.Items.Clear();
+                    rowKeys.Clear();
+                    foreach (var p in l) { list.Items.Add(p.Name); rowKeys.Add(RowKey(p)); }
+                    list.EndUpdate();
+                }
+                if (sel == null || !list.Items.Contains(sel)) sel = l.Count > 0 ? l[0].Name : null;
+                int want = sel != null ? list.Items.IndexOf(sel) : -1;
+                if (list.SelectedIndex != want) list.SelectedIndex = want;
+                for (int i = 0; i < l.Count && i < rowKeys.Count; i++)
+                {   // only redraw the rows whose doings changed (no flicker)
+                    string k = RowKey(l[i]);
+                    if (k != rowKeys[i]) { rowKeys[i] = k; list.Invalidate(list.GetItemRectangle(i)); }
+                }
+            }
+
+            void DrawRow(object sender, DrawItemEventArgs e)
+            {
+                if (e.Index < 0) return;
+                var g = e.Graphics;
+                var r = e.Bounds;
+                bool on = (e.State & DrawItemState.Selected) != 0;
+                using (var b = new SolidBrush(on ? CardHi : Card)) g.FillRectangle(b, r);
+                if (on) using (var b = new SolidBrush(Gold)) g.FillRectangle(b, r.X, r.Y + 4, 3, r.Height - 8);
+                var p = app.Core((string)list.Items[e.Index]);
+                if (p == null) return;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(Face(p.Me.Accessory), new Rectangle(r.X + 6, r.Y + 1, 34, 40));
+                Color c = IsCore(p) ? Warm : IsFrost(p) ? Ice : Ink;
+                TextRenderer.DrawText(g, (p.Me.Leader ? "★ " : "") + p.Name, boldF, new Point(r.X + 44, r.Y + 4), c, TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g, Doing(p), smallF, new Rectangle(r.X + 44, r.Y + 21, r.Width - 48, 19), Dim, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            }
+
+            int Para(Graphics g, string t, Font f, Color c, int x, int y, int w)
+            {
+                var flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+                var sz = TextRenderer.MeasureText(g, t, f, new Size(w, 2000), flags);
+                TextRenderer.DrawText(g, t, f, new Rectangle(x, y, w, sz.Height), c, flags);
+                return y + sz.Height;
+            }
+
+            void PaintCard(object sender, PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                var p = sel != null ? app.Core(sel) : null;
+                if (p == null) { TextRenderer.DrawText(g, "Nobody here yet.", headF, new Point(20, 20), Dim, TextFormatFlags.NoPrefix); return; }
+                string[] info;
+                Info.TryGetValue(p.Name, out info);
+                var me = p.Me;
+
+                // portrait
+                using (var b = new SolidBrush(Color.FromArgb(44, 50, 68))) g.FillEllipse(b, 14, 16, 112, 112);
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(Face(me.Accessory), new Rectangle(17, 6, 106, 126));
+
+                // name, family, who they are
+                int x = 140, y = 14;
+                Color fc = IsCore(p) ? Warm : IsFrost(p) ? Ice : Ink;
+                TextRenderer.DrawText(g, (me.Leader ? "★ " : "") + p.Name, bigF, new Point(x - 4, y), fc, TextFormatFlags.NoPrefix);
+                y += 36;
+                string who = Clan(p) + (info != null ? "  ·  " + info[0] : "");
+                TextRenderer.DrawText(g, who, boldF, new Point(x, y), Ink, TextFormatFlags.NoPrefix); y += 20;
+                if (info != null) { y = Para(g, char.ToUpper(info[1][0]) + info[1].Substring(1), bodyF, Ink, x, y, 244) + 2; }
+                if (info == null || info[1].IndexOf(me.Trait) < 0) y = Para(g, "Personality: " + me.Trait, bodyF, Ink, x, y, 244) + 2;
+                string look = "Wears " + Wears(me.Accessory) + (IsFrost(p) ? ", with the Frostbites' snowflake pin" : "");
+                y = Para(g, look, bodyF, Ink, x, y, 244) + 3;
+                string now = "Now: " + Doing(p);
+                if (app.favourite == p) now += "  ·  your favourite ♥";
+                y = Para(g, now, bodyF, Green, x, y, 244) + 2;
+                if (p.PetTotal > 0) TextRenderer.DrawText(g, "Petted for " + Secs(p.PetTotal) + " today", smallF, new Point(x, y), Dim, TextFormatFlags.NoPrefix);
+
+                // tendencies, as little bars
+                string[] wl = { "look", "wave", "sleep", "slide", "dance", "hop", "fly" };
+                int bx = 398, by = 14;
+                TextRenderer.DrawText(g, "Tends to...", smallB, new Point(bx, by), Dim, TextFormatFlags.NoPrefix); by += 18;
+                for (int i = 0; i < 7; i++)
+                {
+                    TextRenderer.DrawText(g, wl[i], smallF, new Point(bx, by), Dim, TextFormatFlags.NoPrefix);
+                    int len = (int)(Math.Min(52, me.Weights[i]) / 52f * 106) + 2;
+                    using (var b = new SolidBrush(Color.FromArgb(56, 64, 86))) g.FillRectangle(b, bx + 50, by + 5, 108, 8);
+                    using (var b = new SolidBrush(IsFrost(p) ? Ice : Warm)) g.FillRectangle(b, bx + 50, by + 5, len, 8);
+                    by += 16;
+                }
+                float spd = me.SpeedMin + me.SpeedRange / 2;
+                TextRenderer.DrawText(g, "speed", smallF, new Point(bx, by), Dim, TextFormatFlags.NoPrefix);
+                using (var b = new SolidBrush(Color.FromArgb(56, 64, 86))) g.FillRectangle(b, bx + 50, by + 5, 108, 8);
+                using (var b = new SolidBrush(Green)) g.FillRectangle(b, bx + 50, by + 5, (int)(Math.Min(2.5f, spd) / 2.5f * 106) + 2, 8);
+
+                // about
+                y = Math.Max(y + 20, 164);
+                using (var pen = new Pen(Line)) g.DrawLine(pen, 16, y - 6, card.Width - 16, y - 6);
+                string about = info != null ? info[2] : "A visiting penguin: ordinary habits, no family ties. Turn up the count in the Actions page to have more of them.";
+                y = Para(g, about, bodyF, Ink, 16, y + 2, card.Width - 32) + 12;
+
+                // relationships
+                TextRenderer.DrawText(g, "Friends & rivals", headF, new Point(16, y), Gold, TextFormatFlags.NoPrefix); y += 24;
+                int lx = 16;
+                foreach (var f in Family.FriendsOf(p.Name))
+                {
+                    string lab = Family.Label(p.Name, f);
+                    lx = Chip(g, "♥ " + f + (lab != null ? " (" + lab + ")" : ""), Pink, lx, y);
+                }
+                foreach (var r in Family.RivalsOf(p.Name)) lx = Chip(g, ((p.Name == "Ziggy" && r == "Bubbles") || (p.Name == "Bubbles" && r == "Ziggy") ? "true rival: " : "grr ") + r, Red, lx, y);
+                foreach (var pr in Family.SoftPairs)
+                    if (pr[0] == p.Name || pr[1] == p.Name) lx = Chip(g, "~ soft rival: " + (pr[0] == p.Name ? pr[1] : pr[0]), Amber, lx, y);
+                if (p.Name == "Wobble") lx = Chip(g, "☆ big fan of Puddle", Gold, lx, y);
+                if (p.Name == "Pip" || p.Name == "Pearl") lx = Chip(g, "♡ " + (p.Name == "Pip" ? "Pearl" : "Pip") + (app.romance > 0 ? " (sweethearts)" : " (not met yet)"), Pink, lx, y);
+                if (lx == 16) TextRenderer.DrawText(g, "no one in particular", bodyF, new Point(16, y), Dim, TextFormatFlags.NoPrefix);
+                y += 32;
+
+                // habits
+                if (info != null)
+                {
+                    TextRenderer.DrawText(g, "Things " + info[0] + " does", headF, new Point(16, y), Gold, TextFormatFlags.NoPrefix); y += 24;
+                    foreach (var h in info[3].Split('|'))
+                    {
+                        TextRenderer.DrawText(g, "•  " + h, bodyF, new Point(22, y), Ink, TextFormatFlags.NoPrefix);
+                        y += 19;
+                    }
+                }
+                TextRenderer.DrawText(g, "See the Activities page for when these happen.", smallF, new Point(16, card.Height - 22), Dim, TextFormatFlags.NoPrefix);
+            }
+
+            int Chip(Graphics g, string t, Color c, int x, int y)
+            {
+                var sz = TextRenderer.MeasureText(g, t, smallF, Size.Empty, TextFormatFlags.NoPrefix);
+                if (x + sz.Width + 14 > card.Width - 12) return x;     // out of room
+                using (var path = Round(new Rectangle(x, y, sz.Width + 10, 22), 10))
+                {
+                    using (var b = new SolidBrush(Color.FromArgb(40, c))) g.FillPath(b, path);
+                    using (var pen = new Pen(Color.FromArgb(150, c))) g.DrawPath(pen, path);
+                }
+                TextRenderer.DrawText(g, t, smallF, new Rectangle(x, y, sz.Width + 10, 22), c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                return x + sz.Width + 16;
+            }
+
+            static GraphicsPath Round(Rectangle r, int d)
+            {
+                var p = new GraphicsPath();
+                p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+                p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+                p.CloseFigure();
+                return p;
+            }
+
+            // ============================================================ page 2: actions
+
+            void BuildActions()
+            {
+                var pg = new Panel { BackColor = Bg };
+                acts.Bounds = new Rectangle(12, 6, 800, 478);
+                acts.AutoScroll = true;
+                acts.BackColor = Bg;
+                pg.Controls.Add(acts);
+                status.Bounds = new Rectangle(12, 490, 796, 32);
+                status.BackColor = Card;
+                status.ForeColor = Dim;
+                status.TextAlign = ContentAlignment.MiddleLeft;
+                status.Padding = new Padding(10, 0, 0, 0);
+                status.Text = "Click something to make it happen. Hover a button for details.";
+                pg.Controls.Add(status);
+                pages[0 + 1] = pg;
+                tips.InitialDelay = 300;
+                tips.AutoPopDelay = 15000;
+
+                Head("Games", "family vs family when the Frostbites are on; any button stops whatever's going on and does it now");
+                const string notEnough = "Not enough of them could get there in time. Try again?";
+                Force("Build a snowman", "Ziggy leads a crew to build a snowman. Afterwards Doodle may come over to judge it.",
+                    delegate { if (app.snow != null) app.RemoveSnowman(); }, delegate { return app.Did(app.StartSnowman); }, notEnough);
+                Force("Tug of war!", "Two teams on a rope. Click a puller during the game to cheer that side on.", null,
+                    delegate { return app.Did(delegate { app.StartTug(true); }); }, notEnough);
+                Force("Snowball fight!", "Two sides lob snowballs until one side gives up.", null,
+                    delegate { return app.Did(delegate { app.StartFight(true); }); }, notEnough);
+                Force("Penguin tower!", "They stack up on each other's heads. With the Frostbites, two towers race.", null,
+                    delegate { return app.Did(delegate { app.StartTower(true); }); }, notEnough);
+                Force("Dance party!", "Everyone dances. With the Frostbites, it's a dance-off and the families take turns.", null,
+                    delegate { return app.Did(delegate { app.StartParty(true); }); }, notEnough);
+                Force("Follow Ziggy!", "Ziggy leads a parade and the family follows in a line.", null,
+                    delegate { return app.Did(app.StartParade); }, notEnough);
+
+                Head("Family time", "the Frostbites join in when the feud is below 40, otherwise they do their own on their side");
+                Force("Family huddle", "Everyone squeezes together to keep warm. Brrr.", null, delegate { return app.Did(app.StartHuddle); }, notEnough);
+                Force("Group hug!", "A big group hug.", null, delegate { return app.Did(app.StartGroupHug); }, notEnough);
+                Force("Family photo", "Everyone lines up and poses for a photo. Every other time someone takes it instead of the self-timer: Wobble for the family (once he's pointing the camera the right way), Doodle for the Frostbites.", null, delegate { return app.Did(app.StartPhoto); }, notEnough);
+                Force("Family dinner", "Someone cooks fish and everyone sits down to eat. The cook takes turns: Waddles, Pebble (who dozes off at the stove), Ziggy (top speed); next door, Juniper, Mochi (tastes it first), Bolt.", null, delegate { return app.Did(app.StartDinner); }, notEnough);
+                Force("Bedtime", "Everyone goes to bed, and the little ones get tucked in. Move the mouse to wake them.", null,
+                    delegate { return app.Did(delegate { app.StartBedtime(false); }); }, notEnough);
+
+                Head("Hosted", "one of the family leads something of their own; the Frostbites do their own thing on their side meanwhile");
+                Force("Pebble's storytime", "Pebble tells a story. One by one everyone nods off... and then so does he.", null,
+                    delegate { return app.StartGig(10); }, Missing("Pebble"));
+                Force("Waddles' sing-along", "Everyone sways and sings along with Waddles. Pip sings it very loud.", null,
+                    delegate { return app.StartGig(11); }, Missing("Waddles"));
+                Force("Wobble's snow fort", "Wobble builds a snow fort and the others bring the snow. It's a great fort, until it falls on him.", null,
+                    delegate { return app.StartGig(12); }, Missing("Wobble"));
+                Force("Puddle's slide train", "All aboard for one long belly-slide behind Puddle. Wobble, at the back, doesn't quite stop.", null,
+                    delegate { return app.StartGig(13); }, Missing("Puddle"));
+                Force("Ziggy's concert", "Ziggy plays the guitar and the family dances. There's a solo.", null,
+                    delegate { return app.StartGig(14); }, Missing("Ziggy"));
+                Force("Pip's copycat", "Pip does a move and everyone copies. Somebody always gets it wrong.", null,
+                    delegate { return app.StartGig(15); }, Missing("Pip"));
+
+                Head("Hosted by the Frostbites", "on their side of the screen; the family carries on with whatever it was doing");
+                Force("Bubbles' drill practice", "Captain Bubbles drills the troops: salute, quick march, about turn. Someone turns the wrong way; someone dozes off.", null,
+                    delegate { return app.StartFrostGig(16); }, Missing("Bubbles"), true);
+                Force("Juniper's knitting circle", "Everyone knits with Juniper (well, Doodle sketches and Mochi snacks). Bolt gets in a tangle.", null,
+                    delegate { return app.StartFrostGig(17); }, Missing("Juniper"), true);
+                Force("Bolt's workout", "Star jumps, squats, stretches, running on the spot. Mochi takes a snack break. Bolt flexes; everyone else flops.", null,
+                    delegate { return app.StartFrostGig(18); }, Missing("Bolt"), true);
+                Force("Doodle's portrait", "Doodle paints the family's portrait on her easel. Holding still is hard.", null,
+                    delegate { return app.StartFrostGig(19); }, Missing("Doodle"), true);
+                Force("Mochi's taste test", "One by one they try Mochi's cooking. Everyone has an opinion. Then she finishes the pot and naps.", null,
+                    delegate { return app.StartFrostGig(20); }, Missing("Mochi"), true);
+                Force("Pearl's hide and seek", "Pearl counts while everyone runs off across their side and builds a snow pile to hide in. She finds them one by one (poof!). Mochi falls asleep in hers.", null,
+                    delegate { return app.StartFrostGig(21); }, Missing("Pearl"), true);
+
+                Head("Little moments", "whoever's needed is brought over first");
+                Force("Ziggy checks on Pip", "Ziggy walks over to see how Pip is doing.",
+                    delegate { app.FetchNear(app.Little(), app.Leader(), 320, 950, 210); }, delegate { return app.TryCheckPip(); }, Missing("Ziggy", "Pip"));
+                Force("Troop inspection", "Ziggy lines the family up and inspects them.",
+                    delegate { app.Gather(app.Leader(), 600, 340); }, delegate { return app.TryInspect(); }, Missing("Ziggy"));
+                Force("Scarf for Pip", "Waddles lends Pip her scarf.",
+                    delegate { app.scarfSince = -100000; app.FetchNear(app.Little(), app.Core("Waddles"), 220, 580); },
+                    delegate { return app.Did(app.TryScarf); }, Missing("Waddles", "Pip"), false, delegate { return app.scarfOnPip ? "Pip's already wearing Waddles' scarf." : null; });
+                Force("Wobble fixes snowman", "Wobble pats the snowman back into shape.",
+                    delegate
+                    {
+                        var w = app.Core("Wobble"); var sn = app.snow;
+                        if (w != null && sn != null && sn.Stage == 4 && !sn.Melting && (!w.OnFloor || Math.Abs(w.X - sn.X) > 700)) app.Fetch(w, sn.X + (w.X < sn.X ? -150 : 150));
+                    },
+                    delegate { return app.Did(app.TryFixSnowman); },
+                    Missing("Wobble"), false, NoSnowman);
+                Force("Pip sneaks up", "Pip tiptoes up while Ziggy has his headphones on... boo!",
+                    delegate { app.FetchNear(app.Little(), app.Leader(), 250, 430, 60); }, delegate { return app.TrySneak(); }, Missing("Ziggy", "Pip"));
+                Force("Waddles' rounds", "Waddles visits everyone nearby to say hi.",
+                    delegate { app.Gather(app.Core("Waddles"), 700, 200); }, delegate { return app.Did(app.TryRounds); }, Missing("Waddles"));
+                Force("Ice fishing", "Someone chips a hole in the ice and fishes.", null, delegate { return app.Did(app.TryFishing); }, notEnough);
+                Force("Piggyback ride", "Pip hops onto Ziggy's back.",
+                    delegate { app.FetchNear(app.Little(), app.Leader(), 70, 150); }, delegate { return app.TryPiggyback(); }, Missing("Ziggy", "Pip"));
+                Force("Slide lesson", "Ziggy shows Pip how to slide. Pip botches it.",
+                    delegate { app.FetchNear(app.Little(), app.Leader(), 70, 140); }, delegate { return app.TrySlideLesson(); }, Missing("Ziggy", "Pip"));
+                Force("Pip's own parade", "Pip tries to lead a parade. Only Waddles plays along.", null,
+                    delegate { return app.Did(app.TryPipParade); }, Missing("Pip"));
+                Force("Sneak snowball", "A rival lobs a snowball out of nowhere.",
+                    delegate
+                    {
+                        foreach (var pr in Family.RivalPairs)
+                        {
+                            var x = app.Core(pr[0]); var y = app.Core(pr[1]);
+                            if (x != null && y != null && app.Rivals(x, y)) { app.FetchNear(y, x, 260, 400, 130); break; }
+                        }
+                    },
+                    delegate { return app.Did(app.TryAmbush); }, delegate { return "No rivals around who aren't on a truce right now."; });
+                Force("Ziggy guards Pip", "Pip has a nap and Ziggy stands guard.",
+                    delegate { app.FetchNear(app.Leader(), app.Little(), 120, 480); },
+                    delegate
+                    {
+                        var pip = app.Little();
+                        if (pip != null && pip.OnFloor && pip.Job == null && pip.State != SLEEP) { pip.State = SLEEP; pip.Timer = 500; pip.Tick = 0; }
+                        return app.Did(app.TryGuard);
+                    }, Missing("Ziggy", "Pip"));
+
+                Head("Neighbours", "get-togethers in the middle of the screen (needs the Frostbites on)");
+                for (int k = 0; k < 9; k++)
+                {
+                    int kind = k;
+                    string a = MeetPairs[k][0], b = MeetPairs[k][1];
+                    string label = char.ToUpper(MeetNames[k][0]) + MeetNames[k].Substring(1);
+                    string tip = kind == Picnic ? "Both families spread a blanket for a picnic. The feud drops a lot."
+                               : kind == ArtMeet ? "Wobble builds something small (a birdhouse, a sled or a bench) while Doodle \"critiques\". It falls to bits when he gets flustered. It stays standing for a minute afterwards."
+                               : a + " and " + b + ": the " + MeetNames[k] + ".";
+                    Force(label, tip,
+                        delegate
+                        {
+                            if (kind > MeetCute && kind <= Picnic && app.romance == 0) app.romance = 1;    // skip ahead: they've met
+                            app.ToFloor(app.Core(a));
+                            if (kind != Balcony) app.ToFloor(app.Core(b));
+                        },
+                        delegate { app.TryMeeting(kind); return app.meetings.Exists(m => m.Kind == kind); },
+                        delegate { return MeetWhy(kind); }, true,
+                        delegate { return kind == Balcony && (app.Core("Pearl") == null || app.Core("Pearl").OnFloor || app.Core("Pearl").Surf == IntPtr.Zero) ? "Pearl has to be standing on top of a window first. Drop her on one." : null; });
+                }
+                Force("Snowman judging", "Doodle comes over to critique the snowman.",
+                    delegate { app.ToFloor(app.Core("Wobble")); app.ToFloor(app.Core("Doodle")); },
+                    delegate { return app.StartJudging(); },
+                    Missing("Wobble", "Doodle"), true, NoSnowman);
+                Act("Make peace", "The feud cools by 20.", null, delegate { app.Nudge(-20); app.SaveFeud(); }, null,
+                    delegate { return "Feud is now " + app.feud + " (" + app.FeudWord() + ")."; });
+                Act("Stir up the feud", "The feud heats up by 20.", null, delegate { app.Nudge(20); app.SaveFeud(); }, null,
+                    delegate { return "Feud is now " + app.feud + " (" + app.FeudWord() + ")."; });
+
+                Head("Settings", null);
+                Act("Add a penguin", "One more visitor waddles in.", null, delegate { app.target = Math.Min(app.target + 1, 60); }, null,
+                    delegate { return "Now " + app.target + " (not counting the Frostbites). They'll arrive in a moment."; });
+                Act("Remove a penguin", "The last visitor leaves. The core six always stay.", null, delegate { app.target = Math.Max(app.target - 1, MinPenguins); }, null,
+                    delegate { return "Now " + app.target + " (not counting the Frostbites)."; });
+                var fol = Act("Follow the mouse", "They waddle after your cursor.", null, delegate { app.followItem.Checked = !app.followItem.Checked; }, null,
+                    delegate { return app.follow ? "They're following the mouse." : "They're doing their own thing again."; });
+                liveText.Add(new KeyValuePair<Button, Func<string>>(fol, delegate { return "Follow the mouse: " + (app.follow ? "on" : "off"); }));
+                var fro = Act("The Frostbites", "The rival family next door, on the right-hand side.", null, delegate { app.frostItem.Checked = !app.frostItem.Checked; }, null,
+                    delegate { return app.frostOn ? "The Frostbites are moving back in." : "The Frostbites have gone home."; });
+                liveText.Add(new KeyValuePair<Button, Func<string>>(fro, delegate { return "The Frostbites: " + (app.frostOn ? "on" : "off"); }));
+                Act("Shoo!", "Everyone hides for about a minute.", null, delegate { app.Shoo(); }, null, delegate { return "Shoo! They'll be back in about a minute."; });
+                Act("Exit", "Close Desktop Penguins.", null, delegate { Close(); app.Quit(); }, null, null);
+            }
+
+            string Busy()
+            {
+                if (app.hiddenFs) return "They're paused while something is fullscreen.";
+                if (app.ticks < app.shooUntil) return "They were shooed. They'll be back in " + Secs(app.shooUntil - app.ticks) + ".";
+                return null;
+            }
+            string Group()
+            {
+                string b = Busy(); if (b != null) return b;
+                if (app.GroupBusy()) return "Something's already going on. Wait for it to finish.";
+                return null;
+            }
+            string Personal()
+            {
+                string b = Group(); if (b != null) return b;
+                if (app.inspect != null) return "Ziggy's in the middle of an inspection.";
+                return null;
+            }
+            string Neighbourly()
+            {
+                if (!app.frostOn) return "Turn the Frostbites on first (Settings, below).";
+                return Personal();
+            }
+            static Func<string> Need(string what) { return delegate { return "Didn't start: needs " + what + "."; }; }
+
+            string MeetWhy(int k)
+            {
+                if (app.meetings.Exists(m => m.Kind == k)) return "That's already going on.";
+                if (k > MeetCute && k <= Picnic && app.romance == 0) return "Pip and Pearl haven't met yet. Try the meet-cute first.";
+                if (k >= MeetCute && k <= Balcony && app.meetings.Exists(m => m.Kind >= MeetCute && m.Kind <= Balcony)) return "Pip and Pearl are already together.";
+                if (k == Picnic && app.meetings.Count > 0) return "Wait for the other get-togethers to finish.";
+                var a = app.Core(MeetPairs[k][0]); var b = app.Core(MeetPairs[k][1]);
+                if (a == null || b == null) return (a == null ? MeetPairs[k][0] : MeetPairs[k][1]) + " isn't here right now.";
+                if (!app.Available(a) || a.Rider != null) return a.Name + " is busy (" + Doing(a) + ").";
+                if (k == Balcony) { if (!app.OnBalcony(b)) return "Pearl has to be standing on top of a window first. Drop her on one."; }
+                else if (!app.Available(b) || b.Rider != null) return b.Name + " is busy (" + Doing(b) + ").";
+                if (k != Balcony && k != Picnic && !(app.meetings.Count < 3)) return "All three meeting spots are taken.";
+                return "Couldn't start it just now. Try again in a moment.";
+            }
+
+            void Head(string t, string sub)
+            {
+                var l = new Label();
+                l.AutoSize = false;
+                l.Size = new Size(770, sub != null ? 44 : 30);
+                l.Margin = new Padding(2, 10, 0, 2);
+                l.Paint += delegate(object o, PaintEventArgs e)
+                {
+                    TextRenderer.DrawText(e.Graphics, t, headF, new Point(0, 4), Gold, TextFormatFlags.NoPrefix);
+                    if (sub != null) TextRenderer.DrawText(e.Graphics, sub, smallF, new Point(1, 25), Dim, TextFormatFlags.NoPrefix);
+                };
+                acts.Controls.Add(l);
+                acts.SetFlowBreak(l, true);
+            }
+
+            // A button that stops everything and makes it happen (the result comes back from the app a moment later).
+            void Force(string text, string tip, Action prep, Func<bool> attempt, string fail, bool frost = false)
+            {
+                Force(text, tip, prep, attempt, delegate { return fail; }, frost);
+            }
+            void Force(string text, string tip, Action prep, Func<bool> attempt, Func<string> fail, bool frost = false, Func<string> never = null)
+            {
+                var b = Act(text, tip, null, null, null);
+                b.Tag = new object[] { prep, attempt, fail, frost, never };     // never: it can't happen right now (no use stopping everything)
+            }
+            string NoSnowman() { return app.snow == null || app.snow.Stage != 4 || app.snow.Melting ? "Needs a finished snowman. Build one first." : null; }
+            Func<string> Missing(params string[] who)
+            {
+                return delegate
+                {
+                    foreach (var n in who) if (app.Core(n) == null) return n + " isn't here right now.";
+                    return "Couldn't get " + string.Join(" and ", who) + " there in time. Try again?";
+                };
+            }
+            int shownSeq;
+
+            Button Act(string text, string tip, Func<string> pre, Action run, Func<string> fail, Func<string> done = null)
+            {
+                var b = new Button();
+                b.Text = text;
+                b.Size = new Size(184, 34);
+                b.Margin = new Padding(2, 2, 6, 4);
+                b.FlatStyle = FlatStyle.Flat;
+                b.BackColor = Card;
+                b.ForeColor = Ink;
+                b.Font = bodyF;
+                b.FlatAppearance.BorderColor = Line;
+                b.FlatAppearance.MouseOverBackColor = CardHi;
+                b.FlatAppearance.MouseDownBackColor = Color.FromArgb(70, 80, 108);
+                b.Cursor = Cursors.Hand;
+                b.UseVisualStyleBackColor = false;
+                tips.SetToolTip(b, tip);
+                b.Click += delegate
+                {
+                    var f = b.Tag as object[];
+                    if (f != null)
+                    {   // force it
+                        if ((bool)f[3] && !app.frostOn) { Say("Turn the Frostbites on first (Settings, below).", Amber); return; }
+                        if (app.hiddenFs) { Say("They're paused while something is fullscreen.", Amber); return; }
+                        string no = f[4] != null ? ((Func<string>)f[4])() : null;
+                        if (no != null) { Say(no, Amber); return; }
+                        Say("Stopping everything for: " + text.TrimEnd('!') + "...", Ink);
+                        app.Force(text.TrimEnd('!'), (Action)f[0], (Func<bool>)f[1], (Func<string>)f[2]);
+                        Live();
+                        return;
+                    }
+                    string why = pre != null ? pre() : null;
+                    if (why != null) { Say(why, Amber); return; }
+                    string before = fail != null ? app.Snapshot() : null;
+                    run();
+                    if (IsDisposed) return;
+                    if (fail == null) Say(done != null ? done() : text, Green);
+                    else if (app.Snapshot() != before) Say("Started: " + text.TrimEnd('!'), Green);
+                    else Say(fail(), Amber);
+                };
+                acts.Controls.Add(b);
+                return b;
+            }
+
+            void Say(string t, Color c) { status.Text = t; status.ForeColor = c; }
+
+            // ============================================================ page 3: activities
+
+            void H(string name, string sub) { rows.Add(new Row { Head = true, Name = name, When = sub }); }
+            void R(string name, string who, string when, string chance, string cool, Func<string> now)
+            {
+                rows.Add(new Row { Name = name, Who = who, When = when, Chance = chance, Cool = cool, Now = now });
+            }
+
+            string Running(bool on, int bag)
+            {
+                if (on) return "on now";
+                int i = app.activityBag.IndexOf(bag);
+                if (app.activityBag.Count == 0) return "";
+                if (i == app.activityBag.Count - 1) return "next up";
+                return i >= 0 ? "waiting" : "had a turn";
+            }
+            string FrostRunning(int kind)
+            {
+                if (app.GigOn(kind)) return "on now";
+                if (!app.frostOn) return "";
+                int i = app.frostBag.IndexOf(kind);
+                if (app.frostBag.Count == 0) return "";
+                if (i == app.frostBag.Count - 1) return "next up";
+                return i >= 0 ? "waiting" : "had a turn";
+            }
+            string On(params int[] states)
+            {
+                foreach (var p in app.penguins) if (Array.IndexOf(states, p.State) >= 0) return "on now";
+                return "";
+            }
+            string MeetNow(int k)
+            {
+                if (!app.frostOn) return "off";
+                if (app.meetings.Exists(m => m.Kind == k)) return "on now";
+                if (k == MeetCute && app.romance > 0) return "done";
+                if (k > MeetCute && k <= Picnic && app.romance == 0) return "not met";
+                if (app.meetCool[k] > app.ticks) return Secs(app.meetCool[k] - app.ticks);
+                if (k == Picnic && app.dates < 4) return app.dates + "/4 dates";
+                return "ready";
+            }
+
+            void BuildActivities()
+            {
+                var pg = new Panel { BackColor = Bg };
+                sumBar.Bounds = new Rectangle(12, 6, 796, 62);
+                sumBar.BackColor = Card;
+                sumBar.Paint += PaintSummary;
+                schedScroll.Bounds = new Rectangle(12, 74, 796, 448);
+                schedScroll.AutoScroll = true;
+                schedScroll.BackColor = Card;
+                sched.BackColor = Card;
+                sched.Paint += PaintSched;
+                schedScroll.Controls.Add(sched);
+                pg.Controls.Add(sumBar);
+                pg.Controls.Add(schedScroll);
+                pages[2] = pg;
+
+                const string g6 = "1 in 3 · 3 s";
+                H("Group activities", "Start on their own once there's been about 60 s of free time since the last one. Then, for up to 30 s, nobody starts anything new of their own so the group activity can get going; after that it starts anyway, and whoever's busy just doesn't join. Each turn comes out of a shuffled bag, so every activity has a go before any repeats; one that can't start goes back in the bag for later. When the family does something on their own, the Frostbites start their own family activity; each family does its own activities at home (the family in the left third of the screen, the Frostbites in the right third) (the same one for a huddle, photo, dinner, hug, parade or bedtime).");
+                R("Build a snowman", "Ziggy + a crew", "its turn comes up and no snowman is standing", g6, "60 s free", delegate { return Running(app.snow != null && app.snow.Stage < 4 && !app.snow.Melting, 0); });
+                R("Tug of war", "two teams", "its turn; family vs family 3 times in 4 when the Frostbites are on", g6, "60 s free", delegate { return Running(app.tug != null, 1); });
+                R("Snowball fight", "two sides", "its turn; family vs family 3 in 4", g6, "60 s free", delegate { return Running(app.fight != null, 2); });
+                R("Penguin tower", "a stacking crew", "its turn; with the Frostbites, two towers race", g6, "60 s free", delegate { return Running(app.towers.Count > 0, 3); });
+                R("Dance party", "everyone", "its turn; with the Frostbites, a dance-off", g6, "60 s free", delegate { return Running(app.party != null, 7); });
+                R("Follow Ziggy", "Ziggy + the family", "its turn", g6, "60 s free", delegate { return Running(app.parade != null && !app.parade.Kid, 8); });
+                R("Family huddle", "the family (+ Frostbites if feud < 40)", "its turn; when you've been idle 1–5 min it can take its turn early", g6, "60 s free", delegate { return Running(app.huddle != null, 4); });
+                R("Group hug", "the family (+ Frostbites if feud < 40)", "its turn", g6, "60 s free", delegate { return Running(app.hug != null && app.hug.Crew.Count > 2, 9); });
+                R("Family photo", "the family (+ Frostbites if feud < 40); every other time Wobble / Doodle takes it", "its turn", g6, "60 s free", delegate { return Running(app.photo != null, 5); });
+                R("Family dinner", "the family; the cook takes turns (Waddles, Pebble, Ziggy / Juniper, Mochi, Bolt)", "its turn; also between 18:00 and 19:00 (1 in 30, every 3 s)", g6, "2 h (at 18:00)",
+                    delegate { if (app.dinner != null) return "on now"; int left = app.lastDinner + 216000 - app.ticks; return left > 0 && app.lastDinner > 0 ? Secs(left) : Running(false, 6); });
+                R("Bedtime", "everyone", "you've been idle 5+ min, or it's 23:00–05:00", "every 3 s", "1 h at night",
+                    delegate { if (app.bedtime != null) return "on now"; int h = DateTime.Now.Hour; return h >= 23 || h < 5 ? "night" : ""; });
+
+                H("Hosted by one of them", "In the same shuffled bag as the group activities, so they take turns with them. The host has to be free; the rest of the family comes along. Done at home in the family's third of the screen, and the Frostbites start their own family activity meanwhile.");
+                R("Pebble's storytime", "Pebble + the family", "its turn", g6, "60 s free", delegate { return Running(app.GigOn(10), 10); });
+                R("Waddles' sing-along", "Waddles + the family", "its turn", g6, "60 s free", delegate { return Running(app.GigOn(11), 11); });
+                R("Wobble's snow fort", "Wobble + the family", "its turn", g6, "60 s free", delegate { return Running(app.GigOn(12), 12); });
+                R("Puddle's slide train", "Puddle + the family", "its turn", g6, "60 s free", delegate { return Running(app.GigOn(13), 13); });
+                R("Ziggy's concert", "Ziggy + the family", "its turn", g6, "60 s free", delegate { return Running(app.GigOn(14), 14); });
+                R("Pip's copycat", "Pip + the family", "its turn", g6, "60 s free", delegate { return Running(app.GigOn(15), 15); });
+
+                H("Hosted by the Frostbites", "When the family is doing something on their own, the Frostbites pick their own family time from a shuffled bag of their own: a huddle, photo, hug or parade, or one of these. Done at home in the right third of the screen.");
+                R("Bubbles' drill practice", "Bubbles + the Frostbites", "the family's busy; its turn in their bag", "every 1.5 s", "", delegate { return FrostRunning(16); });
+                R("Juniper's knitting circle", "Juniper + the Frostbites", "the family's busy; its turn in their bag", "every 1.5 s", "", delegate { return FrostRunning(17); });
+                R("Bolt's workout", "Bolt + the Frostbites", "the family's busy; its turn in their bag", "every 1.5 s", "", delegate { return FrostRunning(18); });
+                R("Doodle's portrait", "Doodle + the Frostbites", "the family's busy; its turn in their bag", "every 1.5 s", "", delegate { return FrostRunning(19); });
+                R("Mochi's taste test", "Mochi + the Frostbites", "the family's busy; its turn in their bag", "every 1.5 s", "", delegate { return FrostRunning(20); });
+                R("Pearl's hide and seek", "Pearl + the Frostbites", "the family's busy; its turn in their bag", "every 1.5 s", "", delegate { return FrostRunning(21); });
+
+                H("Little moments", "When there's no group activity or inspection on, none is due, and they haven't been shooed. Each is rolled every 6 s; Ziggy's moments with Pip then keep trying for about 10 s until Ziggy is free.");
+                R("Checking on Pip", "Ziggy → Pip", "Pip is 200–1000 px away on the same floor", "1 in 8", "", delegate { return On(CHECKPIP); });
+                R("Troop inspection", "Ziggy + 3 or more", "3+ of the family free within 700 px, and room for a line", "1 in 20", "", delegate { return app.inspect != null ? "on now" : ""; });
+                R("Lending the scarf", "Waddles → Pip", "both free on the same floor, within 600 px", "1 in 9", "2 min",
+                    delegate { if (app.scarfOnPip) return "lent"; int left = app.scarfSince + 4000 - app.ticks; return left > 0 ? Secs(left) : "ready"; });
+                R("Fixing the snowman", "Wobble", "a finished snowman within 800 px", "1 in 6", "", delegate { return On(REPAIR); });
+                R("Sneaking up", "Pip → Ziggy", "Ziggy is walking or standing about, Pip 50–450 px away", "1 in 7", "", delegate { return On(SNEAK); });
+                R("The rounds", "Waddles", "2+ of the family within 800 px", "1 in 10", "", delegate { return On(VISIT); });
+                R("Ice fishing", "the family (Pebble and Waddles are twice as keen)", "someone free on flat ground", "1 in 7", "", delegate { return On(ICEFISH); });
+                R("Piggyback", "Pip on Ziggy", "within 160 px, no group activity", "1 in 6", "", delegate { return On(RIDE, HOPUP); });
+                R("Slide lesson", "Ziggy → Pip", "within 150 px, no group activity", "1 in 9", "", delegate { return ""; });
+                R("Pip's parade", "Pip (+ Waddles)", "no group activity, no music", "1 in 30", "", delegate { return app.parade != null && app.parade.Kid ? "on now" : ""; });
+                R("Sneak snowball", "any two rivals", "a rival 120–420 px away; sometimes turns into a snowball fight", "1 in 16", "", delegate { return On(AMBUSH); });
+                R("Standing guard", "Ziggy", "Pip is asleep and Ziggy is within 500 px", "every 1 s", "", delegate { return On(GUARD); });
+
+                H("Neighbours", "With the Frostbites on, nothing else going on and no group activity due: checked every 6 s, 1 in 3. At most two get-togethers at once, at three spots in the middle. The weight decides which one gets picked.");
+                R("Leaders' stand-off", "Ziggy & Bubbles", "both free; likelier the worse the feud", "weight 1 + feud/25", "80–160 s", delegate { return MeetNow(LeadersMeet); });
+                R("Slide race", "Puddle & Bolt", "both free", "weight 3", "80–160 s", delegate { return MeetNow(RaceMeet); });
+                R("Snack stand-off", "Pebble & Mochi", "both free; often ends in a nap together", "weight 3", "80–160 s", delegate { return MeetNow(SnackMeet); });
+                R("Art critique", "Wobble & Doodle", "both free", "weight 3", "80–160 s", delegate { return MeetNow(ArtMeet); });
+                R("Tea for two", "Waddles & Juniper", "both free; likelier the calmer the feud, and it calms it further", "weight 1 + (100−feud)/25", "80–160 s", delegate { return MeetNow(TeaMeet); });
+                R("Meet-cute", "Pip & Pearl", "they haven't met yet", "weight 6", "once", delegate { return MeetNow(MeetCute); });
+                R("Secret date", "Pip & Pearl", "after meeting. Someone catches them 60% of the time when feuding, down to 10% once the families are friends", "weight 3", "80–160 s", delegate { return MeetNow(DateMeet); });
+                R("Balcony scene", "Pip & Pearl", "Pearl is standing on top of a window", "weight 6", "80–160 s", delegate { return MeetNow(Balcony); });
+                R("Truce picnic", "everyone", "4+ secret dates and no other get-together on; the feud drops a lot", "weight 10", "200 s", delegate { return MeetNow(Picnic); });
+                R("Snowman judging", "Doodle", "a snowman has just been finished (retries every 10 s while it stands)", "always", "", delegate { return app.meetings.Exists(m => m.Kind == Judge) ? "on now" : app.judgeAt > 0 ? "soon" : ""; });
+                R("The feud simmers", "Ziggy & Bubbles", "the feud creeps up by 1 while it's below 55", "every 40 s", "", delegate { return app.feud.ToString(); });
+
+                H("Reactions", "Set off by what you do, or by what's happening on screen.");
+                R("Music", "anyone free", "about 3 s of sound playing: they listen, then groove", "", "", delegate { return app.music ? "playing" : ""; });
+                R("Movie night", "the family", "a video is playing in the window you're using", "", "", delegate { return app.movie != null ? "on now" : ""; });
+                R("Welcome back", "everyone", "you come back after 2+ min away", "", "", delegate { return app.awayLong ? "away" : ""; });
+                R("Favourite", "the most-petted", "petted for 5+ s this session: gets extra love", "every 1 s", "", delegate { return app.favourite != null ? app.favourite.Name : "nobody"; });
+                R("Jealousy", "a rival", "you pet someone for about 1.5 s", "", "", delegate { return On(JEALOUS); });
+                R("Hug", "a friend", "you pet someone for about 3 s", "", "", delegate { return app.hug != null && app.hug.Crew.Count <= 2 ? "on now" : ""; });
+                R("Helping up", "a big sibling", "someone face-plants (Ziggy runs to Pip first)", "", "", delegate { return On(HELP); });
+                R("Pillow nap", "Pebble", "he dozes off: fetches his pillow", "", "", delegate { return On(PILLOW); });
+                R("Showing off", "Puddle", "after a good slide; Wobble applauds", "", "", delegate { return On(SHOWOFF); });
+                R("Napping together", "a friend", "someone's asleep nearby", "", "", delegate { return On(NAPWITH); });
+                R("Curious", "anyone", "your cursor lingers near them", "", "", delegate { return On(CURIOUS); });
+                R("Glaring", "friends", "you fling a penguin across the screen: its friends glare at your cursor", "", "", delegate { return ""; });
+
+                var flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+                int y = 34;
+                foreach (var r in rows)
+                {
+                    int h;
+                    if (r.Head) h = 30 + TextRenderer.MeasureText(r.When, smallF, new Size(730, 2000), flags).Height + 8;
+                    else
+                    {
+                        h = 0;
+                        string[] cells = { r.Name, r.Who, r.When, r.Chance, r.Cool };
+                        for (int c = 0; c < 5; c++)
+                            if (!string.IsNullOrEmpty(cells[c]))
+                                h = Math.Max(h, TextRenderer.MeasureText(cells[c], c == 0 ? smallB : smallF, new Size(ColW[c], 2000), flags).Height);
+                        h += 10;
+                    }
+                    r.H = h;
+                    y += h;
+                }
+                sched.Bounds = new Rectangle(0, 0, 758, y + 10);
+            }
+
+            void PaintSummary(object sender, PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                int left = FreeTime - (app.ticks - app.lastBusy);
+                string free = app.GroupBusy() ? "a group activity is on" : app.music ? "music's playing" : left > 0 ? "next group activity in " + Secs(left) + " or more" : "a group activity could start any moment";
+                TextRenderer.DrawText(g, "Right now: " + free + "   ·   you've been idle " + Secs((int)(app.idleMs / 30)), boldF, new Point(12, 8), Ink, TextFormatFlags.NoPrefix);
+                string love = app.romance == 0 ? "Pip & Pearl haven't met yet" : "Pip & Pearl: " + app.dates + " secret date" + (app.dates == 1 ? "" : "s") + (app.dates < 4 ? " (picnic after 4)" : " (picnic ready)");
+                string fe = app.frostOn ? "Feud: " + app.feud + " (" + app.FeudWord() + ")" : "The Frostbites are off";
+                TextRenderer.DrawText(g, fe, bodyF, new Point(12, 34), app.feud >= 70 ? Red : app.feud >= 40 ? Amber : Green, TextFormatFlags.NoPrefix);
+                int fx = 12 + TextRenderer.MeasureText(g, fe, bodyF, Size.Empty, TextFormatFlags.NoPrefix).Width + 8;
+                if (app.frostOn)
+                {
+                    using (var b = new SolidBrush(Color.FromArgb(56, 64, 86))) g.FillRectangle(b, fx, 40, 100, 8);
+                    using (var b = new SolidBrush(app.feud >= 70 ? Red : app.feud >= 40 ? Amber : Green)) g.FillRectangle(b, fx, 40, app.feud, 8);
+                    fx += 116;
+                }
+                TextRenderer.DrawText(g, "·   " + love, bodyF, new Point(fx, 34), Pink, TextFormatFlags.NoPrefix);
+            }
+
+            void PaintSched(object sender, PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                var flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+                string[] heads = { "Activity", "Who", "Starts when", "Chance", "Cooldown", "Now" };
+                for (int c = 0; c < 6; c++) TextRenderer.DrawText(g, heads[c], smallB, new Point(ColX[c], 10), Dim, TextFormatFlags.NoPrefix);
+                using (var pen = new Pen(Line)) g.DrawLine(pen, 8, 30, sched.Width - 8, 30);
+                int y = 34, n = 0;
+                foreach (var r in rows)
+                {
+                    if (y + r.H >= e.ClipRectangle.Top && y <= e.ClipRectangle.Bottom)
+                    {
+                        if (r.Head)
+                        {
+                            TextRenderer.DrawText(g, r.Name, headF, new Point(10, y + 10), Gold, TextFormatFlags.NoPrefix);
+                            TextRenderer.DrawText(g, r.When, smallF, new Rectangle(10, y + 32, 730, r.H - 32), Dim, flags);
+                        }
+                        else
+                        {
+                            if (n % 2 == 1) using (var b = new SolidBrush(Color.FromArgb(41, 47, 64))) g.FillRectangle(b, 4, y, sched.Width - 8, r.H);
+                            string[] cells = { r.Name, r.Who, r.When, r.Chance, r.Cool };
+                            for (int c = 0; c < 5; c++)
+                                if (!string.IsNullOrEmpty(cells[c]))
+                                    TextRenderer.DrawText(g, cells[c], c == 0 ? smallB : smallF, new Rectangle(ColX[c], y + 5, ColW[c], r.H - 5), c == 0 ? Ink : c == 2 ? Ink : Dim, flags);
+                            string now = r.Now != null ? r.Now() : "";
+                            Color nc = now == "on now" || now == "playing" ? Green : now == "ready" || now == "next up" ? Gold : Dim;
+                            if (now != "") TextRenderer.DrawText(g, now, now == "on now" ? smallB : smallF, new Rectangle(ColX[5], y + 5, ColW[5], r.H - 5), nc, flags);
+                        }
+                    }
+                    if (r.Head) n = 0; else n++;
+                    y += r.H;
+                }
+            }
         }
 
         // A value under HKCU\...\Run starts the app when you sign in to Windows.
@@ -2829,7 +4172,7 @@ namespace DesktopPenguins
                 case GOGGLE: case HATFIX: case SLEEPWALK: case LISTEN: case IDLE:
                 case PILLOW: case GRUMP: case SCARF: case VISIT: case REPAIR: case SHOWOFF: case CLAP:
                 case ATTN: case INSPECT: case CHECKPIP: case SNEAK: case STARTLE: case HOLD: case ICEFISH: case FISHWATCH:
-                case MEET:
+                case MEET: case GIG:
                     return true;
             }
             return false;
@@ -2851,7 +4194,7 @@ namespace DesktopPenguins
                 case GOGGLE: case HATFIX: case SLEEPWALK: case LISTEN: case IDLE:
                 case PILLOW: case GRUMP: case SCARF: case VISIT: case REPAIR: case SHOWOFF: case CLAP:
                 case ATTN: case INSPECT: case CHECKPIP: case SNEAK: case STARTLE: case HOLD: case ICEFISH: case FISHWATCH:
-                case MEET:
+                case MEET: case GIG:
                     return true;
             }
             return false;
@@ -3093,7 +4436,7 @@ namespace DesktopPenguins
 
         void Grab(Penguin p, MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Right) { menu.Show(Cursor.Position); return; }
+            if (e.Button == MouseButtons.Right) { OpenBook(p, 0); return; }     // right-click: the penguin book, open at this one
             if (e.Button != MouseButtons.Left || p.State == OFF) return;
             if (p.State == TUG && tug != null)
             {   // cheer this team on: a burst of pulling strength
@@ -3169,7 +4512,7 @@ namespace DesktopPenguins
         void StartBehaviour(Penguin p)
         {
             p.Tick = 0;
-            if (idleMs > 90000 && rnd.Next(2) == 0)
+            if (idleMs > 90000 && rnd.Next(2) == 0 && !(p.OnFloor && Crowded(p)))
             {   // long idle: naps
                 p.State = SLEEP; p.Timer = 300 + rnd.Next(300); Say(p, BubbleArt.Zzz, 70); return;
             }
@@ -3179,6 +4522,7 @@ namespace DesktopPenguins
             int r = rnd.Next(total), pick = 0;
             while (pick < w.Length - 1 && r >= w[pick]) r -= w[pick++];
             if (p.Rider != null && (pick == 3 || pick == 6)) pick = 0;          // carrying someone: no slides or flights
+            if ((pick <= 2 || pick == 4) && p.OnFloor && Crowded(p)) return;   // someone's standing right here: keep walking a bit
             switch (pick)
             {
                 case 0:
@@ -3458,6 +4802,25 @@ namespace DesktopPenguins
                         if (p.HopOff >= 0) { p.HopOff = 0; p.HopV = 0; }
                     }
                     return;
+                case GIG:          // driven by UpdateGigs: walk / slide to wherever it says, hop when told
+                {
+                    if (!(p.Job is Gig)) { p.Job = null; p.Pose = 0; p.State = LOOK; p.Timer = 30; p.Tick = 0; return; }
+                    float gx = p.TargetX - p.X;
+                    if (Math.Abs(gx) > 1.5f)
+                    {
+                        int d = gx > 0 ? 1 : -1;
+                        p.Dir = d;
+                        Move(p, Math.Min(Math.Abs(gx), p.GigV > 0 ? p.GigV : 0.9f));
+                        if (p.Dir != d) { p.TargetX = p.X; p.Dir = d; }          // a wall or a gap: stop here
+                    }
+                    else if (p.FaceDir != 0) p.Dir = p.FaceDir;
+                    if (p.HopV != 0 || p.HopOff != 0)
+                    {
+                        p.HopOff += p.HopV; p.HopV += 0.3f;
+                        if (p.HopOff >= 0) { p.HopOff = 0; p.HopV = 0; }
+                    }
+                    return;
+                }
                 case HUDDLE:
                 {   // shuffle to my spot in the cluster
                     if (p.Tick == 1) p.Shiver = 40 + rnd.Next(40);                  // just arrived out of the cold: brrr
@@ -3469,7 +4832,8 @@ namespace DesktopPenguins
                         p.HopOff += p.HopV; p.HopV += 0.3f;
                         if (p.HopOff >= 0) { p.HopOff = 0; p.HopV = 0; }
                     }
-                    if (huddle != null && huddle.Napper == p && p.Tick % 120 == 60) Say(p, BubbleArt.Zzz, 60);
+                    var hn = p.Job as Huddle;
+                    if (hn != null && hn.Napper == p && p.Tick % 120 == 60) Say(p, BubbleArt.Zzz, 60);
                     return;
                 }
                 case BED:
@@ -3687,8 +5051,8 @@ namespace DesktopPenguins
                 case HUG:          // cuddled in: swaying together, squeezing tight now and then
                 {
                     p.Dir = p.FaceDir;
-                    var h = hug;
-                    if (h == null || p.Job != h) { p.Job = null; p.State = LOOK; p.Timer = 30; p.Tick = 0; p.HopOff = 0; p.HopV = 0; return; }
+                    var h = p.Job as Hug;
+                    if (h == null || (h != hug && h != fHug)) { p.Job = null; p.State = LOOK; p.Timer = 30; p.Tick = 0; p.HopOff = 0; p.HopV = 0; return; }
                     if (p.Tick == 1) p.HopV = -2.6f;                                          // a hop into the hug
                     if (p.Me.Small && p.Tick % 55 == 30 && p.HopOff == 0) p.HopV = -3.4f;      // Pip, bouncing to see over everyone
                     if (p.HopV != 0 || p.HopOff != 0)
@@ -4008,8 +5372,8 @@ namespace DesktopPenguins
                 }
                 case FOLLOW:
                 {   // keep my place in Ziggy's line
-                    var pr = parade;
-                    if (pr == null || p.Job != pr) { p.Job = null; p.State = WALK; p.Tick = 0; return; }
+                    var pr = p.Job as Parade;
+                    if (pr == null || (pr != parade && pr != fParade)) { p.Job = null; p.State = WALK; p.Tick = 0; return; }
                     int place = pr.Line.IndexOf(p) + 1;
                     var lead = pr.Leader;
                     bool airborne = p.HopV != 0 || p.HopOff != 0;
@@ -4185,9 +5549,10 @@ namespace DesktopPenguins
 
             // Walking (maybe mid-hop)
             if (p.Cooldown > 0) p.Cooldown--;
-            if (parade != null && p.Job == parade)
+            var prj = p.Job as Parade;
+            if (prj != null && (prj == parade || prj == fParade))
             {   // leading the parade: a steady march, no distractions
-                var pr = parade;
+                var pr = prj;
                 if (pr.Stunt == 3) { if (pr.StuntT < RushLen) Move(p, 3.2f); return; }   // faster, faster... stop!
                 Move(p, pr.Stunt == 1 && pr.StuntT < SlideLen ? 3.6f : 1.7f);
                 return;
@@ -4600,6 +5965,7 @@ namespace DesktopPenguins
                     float gap = b.X - a.X;
                     int range = Math.Max(a.Me.GreetRange, b.Me.GreetRange);           // the friendly ones say hi from further off
                     if (Math.Abs(gap) > range || gap * a.Dir <= 0 || -gap * b.Dir <= 0) continue;   // not approaching
+                    if (Math.Abs(gap) < Gap(a, b)) continue;                          // already passing through each other: no stopping on top of them
 
                     if (Friends(a, b))
                     {
@@ -4629,7 +5995,7 @@ namespace DesktopPenguins
         int FrameFor(Penguin p, out int drawDir)
         {
             drawDir = p.Dir;
-            var pz = parade;
+            var pz = p.Job as Parade;
             if (pz != null && pz.Stunt != 0 && p.Job == pz && (p.State == FOLLOW || (p.State == WALK && p == pz.Leader)))
             {
                 int t = pz.StuntT, place = p == pz.Leader ? 0 : pz.Line.IndexOf(p) + 1;
@@ -4709,7 +6075,7 @@ namespace DesktopPenguins
                 case HOPUP: return Art.ArmsUp;
                 case HUG:
                 {
-                    var h = hug;
+                    var h = p.Job as Hug;
                     if (p.HopOff < 0) return Art.ArmsUp;
                     if (h == null) return Art.HugA;
                     if (h.Squeeze > 0)
@@ -4747,9 +6113,10 @@ namespace DesktopPenguins
                     if (p.HopOff < 0) return gg != null && gg.Phase == 2 ? Art.ArmsUp : Art.WaveA;   // high five down the line / all cheer
                     return Art.Stand;
                 case MEET: return MeetFrame(p);
+                case GIG: return GigFrame(p, ref drawDir);
                 case HUDDLE:
                 {
-                    var hd = huddle;
+                    var hd = p.Job as Huddle;
                     if (Math.Abs(p.TargetX - p.X) > 1.5f) return (p.Tick / 12) % 2 == 0 ? Art.WalkA : Art.WalkB;   // shuffling
                     if (hd != null && hd.ShakeOff > 0)
                         return p.HopOff < 0 ? Art.ArmsUp : (hd.ShakeOff / 4) % 2 == 0 ? Art.ShakeL : Art.ShakeR;   // shaking off the snow
@@ -4762,7 +6129,8 @@ namespace DesktopPenguins
                 }
                 case PHOTO:
                 {
-                    var ph = photo;
+                    var ph = p.Job as Photo;
+                    if (ph != null && p == ph.Snapper) return ph.Phase >= 3 ? Art.ArmsUp : Art.Stand;   // behind the camera
                     if (ph == null || ph.Phase < 2) return Art.Stand;
                     if (ph.Phase == 2 && ph.PebbleNaps && p.Name == "Pebble") return Art.SleepA;   // asleep in the photo
                     return ph.Phase == 2 ? Art.WaveA : ((p.Tick / 7) % 2 == 0 ? Art.WaveA : Art.WaveB);
@@ -4869,12 +6237,12 @@ namespace DesktopPenguins
                     {   // sat at the table
                         if (p.Dozing) return (p.Tick / 35) % 2 == 0 ? Art.SitSleepA : Art.SitSleepB;
                         if (p.Fish > 0) return (p.EatT % 32) < 22 ? Art.SitEatA : Art.SitEatB;
-                        if (dinner != null && dinner.Phase >= 2) return (p.Tick / 80) % 3 == 0 ? Art.Sit : Art.SitBlink;
+                        if (p.Job is Dinner && ((Dinner)p.Job).Phase >= 2) return (p.Tick / 80) % 3 == 0 ? Art.Sit : Art.SitBlink;
                         return Art.Sit;
                     }
                     if (p.Dozing) return (p.Tick / 35) % 2 == 0 ? Art.SleepA : Art.SleepB;  // nodded off at the table
                     if (p.Fish > 0) return (p.EatT % 32) < 22 ? Art.EatA : Art.EatB;        // nom... gulp
-                    if (dinner != null && dinner.Phase >= 2) return (p.Tick / 80) % 3 == 0 ? Art.Stand : Art.Blink;   // full and happy
+                    if (p.Job is Dinner && ((Dinner)p.Job).Phase >= 2) return (p.Tick / 80) % 3 == 0 ? Art.Stand : Art.Blink;   // full and happy
                     return Art.Stand;
                 case JEALOUS:
                     if ((p.Tick / 35) % 3 == 2) { drawDir = 1; return (p.Tick / 4) % 2 == 0 ? Art.ShakeL : Art.ShakeR; }   // stomp-stomp
@@ -4983,6 +6351,302 @@ namespace DesktopPenguins
 
         static int HeadOf(Penguin p) { return p.Me.Small ? (int)Math.Round(Art.HeadH * Art.SmallScale) : Art.HeadH; }
 
+
+        // ---------------------------------------------------------------- the book's buttons: do it, now
+        Func<bool> forceTry;
+        Func<string> forceFail;
+        string forceName, forceMsg;
+        bool forceOk;
+        int forceUntil, forceSeq;
+        readonly object fetchJob = new object();    // brought over for a button: waiting in place
+
+        // Stop everything that's going on: every activity, get-together, errand and nap.
+        void ClearStage()
+        {
+            if (ticks < shooUntil) shooUntil = ticks;                // come back out
+            EndFight(null); EndTowers(); EndParty(); EndHug(); EndRace(null); ClearStrays(); EndGoodGame(); ggPending = null;
+            EndHuddle(); EndPhoto(); EndBedtime(false); EndDinner(); EndMovie(); EndInspect(); EndTug(null); EndParade(false);
+            if (snow != null && snow.Stage < 4 && !snow.Melting) RemoveSnowman();
+            FrostSide(delegate { EndHug(); EndHuddle(); EndPhoto(); EndBedtime(false); EndDinner(); EndParade(false); });
+            foreach (var m in meetings.ToArray()) EndMeeting(m);
+            EndGigs();
+            judgeAt = 0;
+            foreach (var p in penguins)
+            {
+                if (p.State == HELD || p.State == OFF || p.State == THROWN || p.State == FALL) continue;
+                if (p.Hole != null || p.State == ICEFISH) EndFishing(p, false);
+                bool riding = p.Base != null;
+                Detach(p);
+                if (p.Rider != null && p.Rider.Base == p) p.Rider.Base = null;
+                p.Rider = null;
+                p.HopOnto = null; p.Target = null; p.MakeUpWith = null; p.Buddy = null; p.CatchWho = null; p.Catcher = null; p.HelpedBy = null;
+                p.HoldPet = false; p.Shiver = 0; p.Pose = 0; p.Attn = 0; p.Dozing = false; p.HugNap = false; p.Wobbly = false;
+                p.PendingSlide = false; p.SlideFail = false; p.Tiptoe = false; p.Pillow = false; p.FishNap = false;
+                p.HopOff = 0; p.HopV = 0; p.Tick = 0;
+                if (riding || (!p.OnFloor && !StandsOnSurface(p) && p.State != FLY && p.State != CLIMB)) { StartFalling(p, false); continue; }
+                if (p.State != WALK && p.State != FLY && p.State != CLIMB && p.State != SLIDE) { p.State = LOOK; p.Timer = 40; }
+            }
+        }
+
+        // Do this now: clear the stage, bring whoever's needed over, and keep trying for a few seconds.
+        void Force(string name, Action prep, Func<bool> attempt, Func<string> fail)
+        {
+            ReleaseFetched();
+            ClearStage();
+            if (prep != null) prep();
+            forceName = name; forceTry = attempt; forceFail = fail; forceUntil = ticks + 450;
+            ForceStep();
+        }
+
+        void ForceStep()
+        {
+            if (forceTry == null) return;
+            bool waiting = penguins.Exists(q => q.Job == fetchJob && (q.State == GOTO || q.State == SUMMON || q.State == FLY || q.State == FALL || q.State == CLIMB));
+            if (!waiting)
+            {
+                foreach (var q in penguins) if (q.Job == fetchJob) { q.Job = null; q.State = LOOK; q.Timer = 60; q.Tick = 0; }
+                if (forceTry()) { ForceDone(true, "Started: " + forceName); return; }
+            }
+            if (ticks >= forceUntil) ForceDone(false, forceFail != null ? forceFail() : "Couldn't get " + forceName + " going.");
+        }
+
+        void ForceDone(bool ok, string msg)
+        {
+            forceTry = null; forceOk = ok; forceMsg = msg; forceSeq++;
+            ReleaseFetched();
+        }
+
+        void ReleaseFetched()
+        {
+            foreach (var q in penguins) if (q.Job == fetchJob) { q.Job = null; q.State = LOOK; q.Timer = 30; q.Tick = 0; }
+        }
+
+        bool Did(Action a) { string b = Snapshot(); a(); return Snapshot() != b; }
+
+        // Bring a penguin over (walking, or flying if it has to) to wait at x on the floor.
+        void Fetch(Penguin p, float x)
+        {
+            if (p == null || p.State == HELD || p.State == OFF) return;
+            var wa = WorkAreaAt(x);
+            SendTo(p, fetchJob, Clamp(x, wa.Left + 30, wa.Right - 30), p.Dir, LOOK);
+            if (p.State == GOTO && Math.Abs(p.TargetX - p.X) > 140) Summon(p);     // a long way: fly over, it's urgent
+        }
+
+        void ToFloor(Penguin p) { if (p != null && !p.OnFloor) Fetch(p, p.X); }
+
+        // ...to somewhere between minOk and maxOk from `a` on its floor (d from it, whichever side has room), unless it's there already.
+        void FetchNear(Penguin p, Penguin a, float d, float maxOk, float minOk = 0)
+        {
+            if (p == null || a == null) return;
+            ToFloor(a);
+            float dx = Math.Abs(p.X - a.X);
+            if (a.OnFloor && SameFloor(p, a) && dx >= minOk && dx <= maxOk) return;
+            var wa = WorkAreaAt(a.X);
+            int side = p.X >= a.X ? 1 : -1;
+            if (a.X + side * d > wa.Right - 40 || a.X + side * d < wa.Left + 40) side = -side;
+            Fetch(p, a.X + side * d);
+        }
+
+        // Gather the family around someone (for an inspection, the rounds...).
+        void Gather(Penguin a, float within, float margin)
+        {
+            if (a == null) return;
+            ToFloor(a);
+            var wa = WorkAreaAt(a.X);
+            float ax = Clamp(a.X, wa.Left + margin, wa.Right - margin);
+            if (Math.Abs(ax - a.X) > 1) Fetch(a, ax);
+            int i = 0;
+            foreach (var q in penguins)
+            {
+                if (q == a || !IsCore(q)) continue;
+                if (!(q.OnFloor && a.OnFloor && SameFloor(q, a) && Math.Abs(q.X - ax) < within)) Fetch(q, ax + (i % 2 == 0 ? -1 : 1) * (90 + 40 * (i / 2)));
+                i++;
+            }
+        }
+
+        // ---------------------------------------------------------------- the Frostbites' own family time
+        static bool IsHead(Penguin q) { return q.Me.Leader || q.Name == "Bubbles"; }
+        static bool IsMum(Penguin q) { return q.Name == "Waddles" || q.Name == "Juniper"; }
+
+        void SwapFrost()
+        {
+            var a = huddle; huddle = fHuddle; fHuddle = a;
+            var b = photo; photo = fPhoto; fPhoto = b;
+            var c = bedtime; bedtime = fBedtime; fBedtime = c;
+            var d = dinner; dinner = fDinner; fDinner = d;
+            var e = hug; hug = fHug; fHug = e;
+            var f = parade; parade = fParade; fParade = f;
+        }
+
+        // Run family-activity code for the Frostbites' side instead of the family's.
+        void FrostSide(Action a)
+        {
+            SwapFrost(); frostTurn = true;
+            try { a(); }
+            finally { frostTurn = false; SwapFrost(); }
+        }
+
+        bool TwinOn() { return fHuddle != null || fPhoto != null || fBedtime != null || fDinner != null || fHug != null || fParade != null || gigs.Exists(g => g.Frost); }
+
+        // Which family-only activity is the family doing right now? (-1 none or the Frostbites are in it, -2 a game without them)
+        int FamilyActivity(out object what)
+        {
+            what = null;
+            int frostIn = 0;
+            foreach (var q in penguins) if (IsFrost(q) && q.Job != null && !(q.Job is Penguin) && !(q.Job is Meeting)) frostIn++;
+            if (frostIn >= 2) return -1;
+            if (huddle != null) { what = huddle; return 0; }
+            if (photo != null) { what = photo; return 1; }
+            if (dinner != null) { what = dinner; return 2; }
+            if (bedtime != null) { what = bedtime; return 3; }
+            if (hug != null && hug.Auto) { what = hug; return 4; }
+            if (parade != null && !parade.Kid) { what = parade; return 5; }
+            foreach (var gz in gigs) if (!gz.Frost) { what = gz; return -2; }       // someone's show: the Frostbites do their own thing
+            if (snow != null && snow.Stage < 4 && !snow.Melting) { what = snow; return -2; }
+            if (tug != null) { what = tug; return -2; }
+            if (fight != null) { what = fight; return -2; }
+            if (towers.Count > 0) { what = towers[0]; return -2; }
+            if (party != null) { what = party; return -2; }
+            return -1;
+        }
+
+        void TryTwin()
+        {
+            object what;
+            int kind = FamilyActivity(out what);
+            if (kind == -1 || what == twinOf) return;
+            if (kind == -2)
+            {   // their own pick, while the family plays a game without them: each in turn
+                if (frostBag.Count == 0)
+                {
+                    frostBag.AddRange(new[] { 0, 1, 4, 5, 16, 17, 18, 19, 20, 21 });   // their family time, and each one's own
+                    for (int i = frostBag.Count - 1; i > 0; i--) { int j = rnd.Next(i + 1); int t = frostBag[i]; frostBag[i] = frostBag[j]; frostBag[j] = t; }
+                    if (frostBag[frostBag.Count - 1] == lastFrostPick) frostBag.Reverse();
+                }
+                kind = frostBag[frostBag.Count - 1];
+            }
+            bool idleBed = bedtime != null && bedtime.Idle;
+            twinStart = true;
+            try
+            {
+                FrostSide(delegate
+                {
+                    switch (kind)
+                    {
+                        case 0: StartHuddle(); break;
+                        case 1: StartPhoto(); break;
+                        case 2: StartDinner(); break;
+                        case 3: StartBedtime(idleBed); break;
+                        case 4: StartGroupHug(); break;
+                        case 16: case 17: case 18: case 19: case 20: case 21: StartGig(kind); break;
+                        default: StartParade(); break;
+                    }
+                });
+            }
+            finally { twinStart = false; }
+            if (TwinOn())
+            {
+                twinOf = what;
+                if (frostBag.Count > 0 && frostBag[frostBag.Count - 1] == kind) { frostBag.RemoveAt(frostBag.Count - 1); lastFrostPick = kind; }
+            }
+            else
+            {
+                twinCool = ticks + 150;                 // not enough of them free: try again in a moment
+                if (kind >= FrostGigFirst && frostBag.Count > 1 && frostBag[frostBag.Count - 1] == kind)
+                {   // the host's busy: someone else's turn first
+                    frostBag.RemoveAt(frostBag.Count - 1); frostBag.Insert(0, kind);
+                }
+            }
+        }
+
+        // A family doing something on its own does it at home: the family in the left third of the screen,
+        // the Frostbites in the right third (the middle third is shared ground). Both together: wherever it was.
+        float TurfX(float x, float half, List<Penguin> crew)
+        {
+            if (!frostOn || crew == null || crew.Count == 0) return x;
+            bool fro = crew.Exists(IsFrost), fam = crew.Exists(q => !IsFrost(q));
+            if (fro && fam) return x;
+            float lo, hi; Span(out lo, out hi);
+            float third = (hi - lo) / 3;
+            float c = fro ? hi - third / 2 : lo + third / 2;
+            float min = (fro ? lo + third : lo) + half + 20, max = (fro ? hi : hi - third) - half - 20;   // still within its own two-thirds
+            return min > max ? (lo + hi) / 2 : Clamp(c, min, max);
+        }
+
+
+        // ---------------------------------------------------------------- personal space
+        // Walking past each other is fine; standing still on top of each other isn't. Whoever's just idling
+        // (and got there last) wanders off a few steps. Penguins in the same activity are spaced by its own layout.
+        static bool Moving(int s)
+        {
+            switch (s)
+            {
+                case FALL: case WALK: case FLY: case SLIDE: case HELD: case THROWN: case CLIMB: case OFF: case GOTO: case FOLLOW:
+                case RACE: case CATCH: case SLEEPWALK: case SNEAK: case TOGETHER: case HOPUP: case RIDE: case SUMMON: case TUG:
+                    return true;
+            }
+            return false;
+        }
+
+        static bool StandingStill(Penguin p)
+        {
+            return p.OnFloor && p.Base == null && p.Rider == null && p.HopOff == 0 && !Moving(p.State);
+        }
+
+        // Just idling about on its own: free to shuffle along.
+        static bool Idling(Penguin p)
+        {
+            if (p.Job != null || p.Visits != null) return false;
+            switch (p.State)
+            {
+                case LOOK: case WAVE: case SLEEP: case DANCE: case IDLE: case LISTEN: case GROOVE: case CURIOUS: case YAWN:
+                case REPAIR: case GOGGLE: case HATFIX: case SHOWOFF: case POSE: case BLINK:
+                    return true;
+            }
+            return false;
+        }
+
+        static float BodyW(Penguin p) { return p.Me.Small ? 19f : 23f; }
+        static float Gap(Penguin a, Penguin b) { return (BodyW(a) + BodyW(b)) / 2 + 3; }
+
+        // Together on purpose: the same activity, or one visiting / hugging / helping / teasing the other.
+        static bool Together(Penguin a, Penguin b)
+        {
+            return a.Job == b || b.Job == a || (a.Job != null && a.Job == b.Job) || a.Buddy == b || b.Buddy == a
+                || a.Target == b || b.Target == a || a.MakeUpWith == b || b.MakeUpWith == a || a.HelpedBy == b || b.HelpedBy == a
+                || a.CatchWho == b || b.CatchWho == a || a.HopOnto == b || b.HopOnto == a;
+        }
+
+        bool Crowded(Penguin p)
+        {
+            foreach (var q in penguins)
+                if (q != p && SameFloor(p, q) && StandingStill(q) && Math.Abs(q.X - p.X) < Gap(p, q) && !Together(p, q)) return true;
+            return false;
+        }
+
+        void PersonalSpace()
+        {
+            for (int i = 0; i < penguins.Count; i++)
+            {
+                var p = penguins[i];
+                if (!StandingStill(p)) continue;
+                for (int j = i + 1; j < penguins.Count; j++)
+                {
+                    var q = penguins[j];
+                    if (!StandingStill(q) || !SameFloor(p, q) || Math.Abs(q.X - p.X) >= Gap(p, q) - 2 || Together(p, q)) continue;
+                    bool mp = Idling(p), mq = Idling(q);
+                    if (!mp && !mq) continue;                            // two activities' own spots: their layouts keep them apart
+                    var m = mp && mq ? (p.Tick <= q.Tick ? p : q) : mp ? p : q;   // the newcomer moves
+                    var o = m == p ? q : p;
+                    int dir = m.X > o.X ? 1 : m.X < o.X ? -1 : (rnd.Next(2) == 0 ? 1 : -1);
+                    var wa = WorkAreaAt(m.X);
+                    if (m.X + dir * 40 > wa.Right - 10 || m.X + dir * 40 < wa.Left + 10) dir = -dir;   // no room that way
+                    m.State = WALK; m.Tick = 0; m.Dir = dir; m.Cooldown = Math.Max(m.Cooldown, 45); m.Timer = 0;
+                    return;                                              // one at a time
+                }
+            }
+        }
+
         static bool IsCore(Penguin p) { return Array.IndexOf(CoreNames, p.Name) >= 0; }
         static bool IsFrost(Penguin p) { return Array.IndexOf(FrostNames, p.Name) >= 0; }
         int OwnCount() { int n = 0; foreach (var q in penguins) if (!IsFrost(q)) n++; return n; }
@@ -5076,13 +6740,13 @@ namespace DesktopPenguins
         }
 
         // A core penguin can be called away from anything except being held or shooed.
-        static bool Recruitable(Penguin p) { return IsCore(p) && p.State != HELD && p.State != OFF && (p.Job == null || p.Job is Penguin || p.Job is Inspection); }   // errands (helping, guarding...) give way to activities
+        bool Recruitable(Penguin p) { return (frostTurn ? IsFrost(p) : IsCore(p)) && p.State != HELD && p.State != OFF && (p.Job == null || p.Job is Penguin || p.Job is Inspection); }   // errands (helping, guarding...) give way to activities
 
         // The group for an activity: all of the core five, wherever they are, plus free extras
         // standing nearby on the same floor, up to `max`. group[0] is the one in charge.
         List<Penguin> PickGroup(int max, Penguin lead = null, bool neighbours = false)
         {
-            if (neighbours && Friendly())
+            if (neighbours && Friendly() && !frostTurn)
             {   // the neighbours come too
                 var g = PickGroup(max, lead);
                 if (g == null) return null;
@@ -5090,10 +6754,10 @@ namespace DesktopPenguins
                 return g;
             }
             var core = penguins.FindAll(Recruitable);
-            var free = penguins.FindAll(q => Available(q) && !IsCore(q) && !IsFrost(q));
+            var free = frostTurn ? new List<Penguin>() : penguins.FindAll(q => Available(q) && !IsCore(q) && !IsFrost(q));
             if (lead == null)
-                lead = core.Find(q => q.Me.Leader && Available(q)) ?? core.Find(Available)        // Ziggy takes charge when free
-                    ?? core.Find(q => q.Me.Leader) ?? (core.Count > 0 ? core[0] : null)
+                lead = core.Find(q => IsHead(q) && Available(q)) ?? core.Find(Available)        // Ziggy (or Bubbles) takes charge when free
+                    ?? core.Find(IsHead) ?? (core.Count > 0 ? core[0] : null)
                     ?? (free.Count > 0 ? free[rnd.Next(free.Count)] : null);
             if (lead == null) return null;
             int fy = FloorAt((int)lead.X);
@@ -5145,10 +6809,11 @@ namespace DesktopPenguins
 
         bool GroupBusy()
         {
-            return (snow != null && snow.Stage < 4 && !snow.Melting)    // a finished snowman is just decoration
+            if (twinStart) return false;
+            return TwinOn() || (snow != null && snow.Stage < 4 && !snow.Melting)    // a finished snowman is just decoration
                 || tug != null || parade != null || fight != null || towers.Count > 0 || party != null || hug != null || race != null
                 || gg != null || huddle != null || photo != null || bedtime != null || dinner != null || movie != null
-                || meetings.Exists(m => m.Kind == Picnic);
+                || meetings.Exists(m => m.Kind == Picnic) || gigs.Count > 0;
         }
 
         static float Clamp(float v, float lo, float hi) { return Math.Max(lo, Math.Min(hi, v)); }
@@ -5181,7 +6846,7 @@ namespace DesktopPenguins
             var group = PickGroup(8);
             if (group == null) return;
             var wa = WorkAreaAt(group[0].X);
-            float c = Clamp(group[0].X, wa.Left + 230, wa.Right - 230);
+            float c = TurfX(Clamp(group[0].X, wa.Left + 230, wa.Right - 230), 230, group);
             var f = new Fight { Timer = 900 };
             SplitTeams(group, f.Left, f.Right);                                  // friends together, rivals face off
             foreach (var team in new[] { f.Left, f.Right })
@@ -5298,7 +6963,7 @@ namespace DesktopPenguins
             if (lead != null) { crew.Remove(lead); crew.Add(lead); }        // the leader lifts...
             if (small != null) { crew.Remove(small); crew.Add(small); }     // ...little brother up to the very top
             var wa = WorkAreaAt(crew[0].X);
-            float site = Clamp(crew[0].X, wa.Left + 170, wa.Right - 100);
+            float site = TurfX(Clamp(crew[0].X, wa.Left + 170, wa.Right - 100), 90, crew);
             var t = new Tower { Crew = crew, Site = site };
             for (int i = 0; i < crew.Count; i++)
                 SendTo(crew[i], t, i == 0 ? site : site - 43 - (i - 1) * 31, 1, READY);   // the rest queue up behind
@@ -5428,7 +7093,7 @@ namespace DesktopPenguins
             if (crew == null) return;
             var dj = crew.Find(q => q.Me.Leader);
             var wa = WorkAreaAt(crew[0].X);
-            float c = Clamp(crew[0].X, wa.Left + 190, wa.Right - 190);
+            float c = TurfX(Clamp(crew[0].X, wa.Left + 190, wa.Right - 190), 190, crew);
             var pa = new Party { Crew = crew, Dj = dj, Timer = 650 };
             if (dj != null) SendTo(dj, pa, c, 1, PARTY);
             var dancers = crew.FindAll(q => q != dj);
@@ -5587,17 +7252,19 @@ namespace DesktopPenguins
             return lo + third + third * (0.2f + 0.3f * i);
         }
 
-        void TryMeeting()
+        void TryMeeting(int force = -1)     // force: this kind only, ignoring its cooldown and the dice (the book's buttons)
         {
             var bag = new List<int>();
             bool kidsBusy = meetings.Exists(m => m.Kind >= MeetCute && m.Kind <= Balcony);
             for (int k = 0; k < MeetPairs.Length; k++)
             {
-                if (ticks < meetCool[k] || meetings.Exists(m => m.Kind == k)) continue;
+                if (force >= 0 && k != force) continue;
+                if ((force < 0 && ticks < meetCool[k]) || meetings.Exists(m => m.Kind == k)) continue;
                 if (k == Judge) continue;                       // only when there's a new snowman
                 if (k >= MeetCute && k <= Balcony && kidsBusy) continue;
-                if ((k == MeetCute) != (romance == 0) && k <= Balcony && k >= MeetCute) continue;   // they have to meet first
-                if (k == Picnic && (romance == 0 || dates < 4 || meetings.Count > 0)) continue;
+                if (force < 0 ? (k == MeetCute) != (romance == 0) && k <= Balcony && k >= MeetCute
+                              : k > MeetCute && k <= Picnic && romance == 0) continue;   // they have to meet first
+                if (k == Picnic && (romance == 0 || (force < 0 && dates < 4) || meetings.Count > 0)) continue;
                 var a = Core(MeetPairs[k][0]); var b = Core(MeetPairs[k][1]);
                 if (a == null || b == null || !Available(a) || a.Rider != null) continue;
                 if (k == Balcony ? !OnBalcony(b) : (!Available(b) || b.Rider != null)) continue;
@@ -5665,7 +7332,14 @@ namespace DesktopPenguins
             Unmeet(m.A, m); Unmeet(m.B, m);
             if (m.Catcher != null) Unmeet(m.Catcher, m);
             if (m.Crew != null) foreach (var q in m.Crew) Unmeet(q, m);
+            CloseBlanket(m);
+            if (m.BuildWin != null) { m.BuildWin.Close(); m.BuildWin = null; }
+        }
+
+        static void CloseBlanket(Meeting m)
+        {
             if (m.Blanket != null) { m.Blanket.Close(); m.Blanket = null; }
+            if (m.BlanketHbm != IntPtr.Zero) { Native.DeleteObject(m.BlanketHbm); m.BlanketHbm = IntPtr.Zero; }
         }
 
         static void SetPose(Penguin p, int pose, int dir = 0)
@@ -5820,7 +7494,29 @@ namespace DesktopPenguins
         {
             Penguin w = m.A, d = m.B;
             int t = m.T;
-            if (t == 1) { SetPose(w, 4, -1); SetPose(d, 5, -1); }
+            if (t == 1)
+            {
+                SetPose(w, 4, -1); SetPose(d, 5, -1);
+                m.Build = lastBuild < 0 ? rnd.Next(SnowArt.Builds) : (lastBuild + 1) % SnowArt.Builds;   // each in turn
+                lastBuild = m.Build;
+                m.BuildStage = 0; m.BuildX = w.X - 24; m.Floor = (int)w.Y;
+                for (int i = props.Count - 1; i >= 0; i--)
+                    if (Math.Abs(props[i].X + SnowArt.BuildW / 2 - m.BuildX) < SnowArt.BuildW && Math.Abs(props[i].Y + SnowArt.BuildH - 2 - m.Floor) < 10) { props[i].Win.Close(); props.RemoveAt(i); }
+                m.BuildWin = new SpriteWindow(SnowArt.BuildW, SnowArt.BuildH, true);
+                m.BuildWin.Show();
+                Say(w, BubbleArt.Wrench, 40);
+            }
+            // it goes together a piece at a time... falls to bits when he's flustered... and back together again
+            if (t == 45 || t == 85) m.BuildStage++;
+            if (t == 118) { m.BuildStage = 4; Flakes(m.BuildX, m.Floor - 10, 4); }
+            if (t == 175) m.BuildStage = 0;
+            if (t == 210 || t == 250 || t == 290) m.BuildStage++;
+            if (t == 296) { Say(w, BubbleArt.Star, 40); Flakes(m.BuildX, m.Floor - 30, 2); }
+            if (m.BuildWin != null && (m.BuildStage != m.BuildShown || t % 30 == 0))
+            {
+                m.BuildShown = m.BuildStage;
+                m.BuildWin.Draw(screenDC, memDC, buildHbm[m.Build, m.BuildStage], (int)m.BuildX - SnowArt.BuildW / 2, m.Floor - SnowArt.BuildH + 2);
+            }
             if (t == 60) Say(d, BubbleArt.Grr, 50);                         // hmph. amateur.
             if (t == 100) { SetPose(w, 0, 1); Say(w, BubbleArt.Question, 40); }
             if (t == 118) { SetPose(w, 13); w.HatAskew = true; Say(w, BubbleArt.Bang, 40); }   // flustered: drops everything
@@ -5836,6 +7532,11 @@ namespace DesktopPenguins
                 Unmeet(d, m, WALK); d.Dir = 1;
                 Unmeet(w, m);
                 Nudge(-2);
+                if (m.BuildWin != null)
+                {   // it stays standing for a while
+                    props.Add(new Prop { Win = m.BuildWin, Hbm = buildHbm[m.Build, 3], X = (int)m.BuildX - SnowArt.BuildW / 2, Y = m.Floor - SnowArt.BuildH + 2, Life = 1800 });
+                    m.BuildWin = null;
+                }
             }
         }
 
@@ -6034,7 +7735,7 @@ namespace DesktopPenguins
                 {
                     var q = Core(n);
                     if (q == null || q.State == HELD || q.State == OFF || !(q.Job == null || q.Job is Penguin) || q.Rider != null) continue;
-                    SendTo(q, m, c - dir * (44 + i * 24), dir, MEET);
+                    SendTo(q, m, c - dir * (46 + i * 28), dir, MEET);
                     m.Crew.Add(q); i++;
                 }
             }
@@ -6047,7 +7748,11 @@ namespace DesktopPenguins
                 SendTo(q, m, c + (fb ? 14 : -14), fb ? -1 : 1, MEET);
                 m.Crew.Add(q);
             }
-            m.Blanket = new SpriteWindow(SnowArt.BlanketW, SnowArt.BlanketH, true);
+            float ext = 60;                                     // a blanket big enough for everyone sitting on it
+            foreach (var q in m.Crew) ext = Math.Max(ext, Math.Abs(q.TargetX - c));
+            m.BlanketW = (int)(2 * ext + 46);
+            using (var bl = SnowArt.RenderBlanket(m.BlanketW)) m.BlanketHbm = Art.ToHBitmap(bl);
+            m.Blanket = new SpriteWindow(m.BlanketW, SnowArt.BlanketH, true);
             m.Blanket.Show();
             Say(m.A, BubbleArt.Heart, 60); Say(m.B, BubbleArt.Heart, 60);
         }
@@ -6056,7 +7761,7 @@ namespace DesktopPenguins
         {
             int t = m.T;
             if (m.Blanket != null && t % 10 == 1)
-                m.Blanket.Draw(screenDC, memDC, blanketHbm, (int)m.X - SnowArt.BlanketW / 2, m.Floor - SnowArt.BlanketH + 4);
+                m.Blanket.Draw(screenDC, memDC, m.BlanketHbm, (int)m.X - m.BlanketW / 2, m.Floor - SnowArt.BlanketH + 4);
             var pip = Core("Pip"); var pearl = Core("Pearl"); var z = Core("Ziggy"); var b = Core("Bubbles");
             bool zIn = z != null && z.Job == m, bIn = b != null && b.Job == m;
             foreach (var q in m.Crew)
@@ -6082,7 +7787,7 @@ namespace DesktopPenguins
             if (t == 540)
             {   // everyone up, a wave, and the feud's (mostly) forgotten
                 meetings.Remove(m); meetCool[m.Kind] = ticks + 6000;
-                if (m.Blanket != null) { m.Blanket.Close(); m.Blanket = null; }
+                CloseBlanket(m);
                 foreach (var q in m.Crew.ToArray())
                 {
                     if (q.Job != m) continue;
@@ -6190,6 +7895,966 @@ namespace DesktopPenguins
             }
         }
 
+        // ---------------------------------------------------------------- hosted: one of them leads something of their own
+        public const int GigFirst = 10, GigCount = 6, SlideRun = 250;
+        public const int FrostGigFirst = 16;
+        static readonly string[] GigHosts = { "Pebble", "Waddles", "Wobble", "Puddle", "Ziggy", "Pip",
+                                              "Bubbles", "Juniper", "Bolt", "Doodle", "Mochi", "Pearl" };
+        static readonly string[] GigNames = { "storytime", "sing-along", "fort building", "slide train", "concert", "game of copycat",
+                                              "drill practice", "knitting circle", "workout", "portrait sitting", "taste test", "game of hide and seek" };
+
+        // One of the Frostbites' own (from the book): run it as their side.
+        public bool StartFrostGig(int kind)
+        {
+            bool ok = false;
+            FrostSide(delegate { ok = StartGig(kind); });
+            return ok;
+        }
+
+        bool GigOn(int kind) { return gigs.Exists(g => g.Kind == kind); }
+
+        float GigX(Gig g, float x)
+        {
+            var wa = WorkAreaAt(g.Center);
+            return Clamp(x, wa.Left + 30, wa.Right - 30);
+        }
+
+        void GigSpot(Gig g, Penguin q, float x, int face)
+        {
+            SendTo(q, g, GigX(g, x), face, GIG);
+            q.Pose = 0; q.GigV = 0; q.GigStep = 0; q.GigA = q.TargetX; q.GigB = q.TargetX;
+        }
+
+        public bool StartGig(int kind)
+        {
+            if (GroupBusy() || ticks < shooUntil) return false;
+            int k = kind - GigFirst;
+            if (k < 0 || k >= GigHosts.Length) return false;
+            var host = Core(GigHosts[k]);
+            if (host == null || !Recruitable(host)) return false;
+            var crew = PickGroup(12, host);
+            if (crew == null || crew.Count < 3 || crew[0] != host) return false;
+            var g = new Gig { Kind = kind, Host = host, Frost = frostTurn };
+            int n = crew.Count;
+            var rest = crew.GetRange(1, n - 1);
+            float half;
+            switch (k)
+            {
+                case 0: half = 40 + 30 * ((n - 2) / 2) + 20; break;
+                case 1: half = 14 * (n - 1) + 20; break;
+                case 2: half = 160 + 30 * ((n - 2) / 2) + 20; break;
+                case 3: half = (26 * (n - 1) + SlideRun) / 2f + 10; break;
+                case 4: half = 55 + 28 * ((n - 2) / 2) + 20; break;
+                case 6: case 8: half = (50 + 27 * (n - 2)) / 2f + 20; break;
+                case 7: half = 40 + 30 * ((n - 2) / 2) + 20; break;
+                case 9: half = (85 + 27 * (n - 2)) / 2f + 20; break;
+                case 10: half = (75 + 27 * (n - 2)) / 2f + 20; break;
+                case 11: half = 30 * ((n - 2) / 2) + 60; break;
+                default: half = (45 + 27 * (n - 2)) / 2f + 20; break;
+            }
+            var wa = WorkAreaAt(host.X);
+            float lo = wa.Left + half + 30, hi = wa.Right - half - 30;
+            float c = lo > hi ? (wa.Left + wa.Right) / 2f : Clamp(host.X, lo, hi);
+            c = TurfX(c, half, crew);
+            g.Center = c;
+            switch (k)
+            {
+                case 0:   // storytime: Pebble in the middle, everyone sat round on both sides
+                    GigSpot(g, host, c, 1);
+                    for (int i = 0; i < rest.Count; i++)
+                    {
+                        int side = i % 2 == 0 ? -1 : 1;
+                        GigSpot(g, rest[i], c + side * (40 + 30 * (i / 2)), -side);
+                    }
+                    g.Order = new List<Penguin>(rest);
+                    for (int i = g.Order.Count - 1; i > 0; i--) { int j = rnd.Next(i + 1); var t = g.Order[i]; g.Order[i] = g.Order[j]; g.Order[j] = t; }
+                    var pip = g.Order.Find(q => q.Me.Small);
+                    if (pip != null) { g.Order.Remove(pip); g.Order.Add(pip); }           // Pip holds out longest
+                    break;
+                case 1:   // sing-along: a row, Waddles in the middle
+                {
+                    var row = new List<Penguin>(rest);
+                    row.Insert(row.Count / 2, host);
+                    for (int i = 0; i < row.Count; i++)
+                    {
+                        float x = c + (i - (row.Count - 1) / 2f) * 28;
+                        GigSpot(g, row[i], x, row[i] == host ? 1 : x <= c ? 1 : -1);
+                    }
+                    break;
+                }
+                case 2:   // fort: Wobble at the wall, the others between it and their snow piles
+                    GigSpot(g, host, c - 30, 1);
+                    for (int i = 0; i < rest.Count; i++)
+                    {
+                        int side = i % 2 == 0 ? 1 : -1;
+                        var q = rest[i];
+                        GigSpot(g, q, c + side * (60 + 30 * (i / 2)), -side);
+                        q.GigA = q.TargetX;
+                        q.GigB = GigX(g, c + side * (160 + 30 * (i / 2)));
+                    }
+                    break;
+                case 3:   // slide train: Puddle at the front, Wobble at the very back
+                {
+                    g.Dir = g.Frost ? -1 : 1;
+                    var w = rest.Find(q => q.Name == "Wobble");
+                    if (w != null) { rest.Remove(w); rest.Add(w); }
+                    float front = c - g.Dir * half + g.Dir * (10 + 26 * (n - 1));
+                    GigSpot(g, host, front, g.Dir);
+                    for (int i = 0; i < rest.Count; i++) GigSpot(g, rest[i], front - g.Dir * 26 * (i + 1), g.Dir);
+                    break;
+                }
+                case 4:   // concert: Ziggy in the middle, the crowd dancing on both sides
+                    GigSpot(g, host, c, 1);
+                    for (int i = 0; i < rest.Count; i++)
+                    {
+                        int side = i % 2 == 0 ? -1 : 1;
+                        GigSpot(g, rest[i], c + side * (55 + 28 * (i / 2)), -side);
+                    }
+                    break;
+                case 6: case 8: case 9: case 10:
+                {   // drill, workout, portrait, taste test: the host at one end, the rest in a line facing them
+                    g.Dir = g.Frost ? -1 : 1;
+                    float first = k == 9 ? 85 : k == 10 ? 75 : 50;
+                    float span = first + 27 * (n - 2);
+                    float px = c - g.Dir * span / 2;
+                    GigSpot(g, host, px, g.Dir);
+                    for (int i = 0; i < rest.Count; i++) GigSpot(g, rest[i], px + g.Dir * (first + 27 * i), -g.Dir);
+                    g.EaselX = px + g.Dir * 28; g.PotX = px + g.Dir * 21;
+                    g.Order = new List<Penguin>(rest);
+                    break;
+                }
+                case 7: case 11:
+                    // knitting circle, hide and seek: the host in the middle, the rest round about
+                    GigSpot(g, host, c, 1);
+                    for (int i = 0; i < rest.Count; i++)
+                    {
+                        int side = i % 2 == 0 ? -1 : 1;
+                        GigSpot(g, rest[i], c + side * (40 + 30 * (i / 2)), -side);
+                    }
+                    break;
+                default:  // copycat: Pip out in front, the rest in a line facing him
+                {
+                    g.Dir = g.Frost ? -1 : 1;
+                    float span = 45 + 27 * (n - 2);
+                    float px = c - g.Dir * span / 2;
+                    GigSpot(g, host, px, g.Dir);
+                    for (int i = 0; i < rest.Count; i++) GigSpot(g, rest[i], px + g.Dir * (45 + 27 * i), -g.Dir);
+                    break;
+                }
+            }
+            g.Crew.AddRange(crew);
+            gigs.Add(g);
+            Say(host, k == 1 || k == 4 ? BubbleArt.Note : k == 7 || k == 10 ? BubbleArt.Heart : BubbleArt.Bang, 60);
+            return true;
+        }
+
+        void EndGig(Gig g)
+        {
+            gigs.Remove(g);
+            if (g.Fort != null) { g.Fort.Close(); g.Fort = null; }
+            if (g.Easel != null) { g.Easel.Close(); g.Easel = null; }
+            if (g.Pot != null) { g.Pot.Close(); g.Pot = null; }
+            foreach (var w in g.Piles.Values) w.Close();
+            g.Piles.Clear();
+            if (g.Pics != null) { foreach (var h in g.Pics) if (h != IntPtr.Zero) Native.DeleteObject(h); g.Pics = null; }
+            foreach (var q in g.Crew)
+                if (q.Job == g)
+                {
+                    q.Job = null; q.Pose = 0; q.GigV = 0; q.HopOff = 0; q.HopV = 0; q.Tick = 0;
+                    q.State = LOOK; q.Timer = 30 + rnd.Next(40);
+                }
+        }
+
+        void EndGigs() { foreach (var g in gigs.ToArray()) EndGig(g); }
+
+        void UpdateProps()
+        {
+            for (int i = props.Count - 1; i >= 0; i--)
+            {
+                var pr = props[i];
+                if (--pr.Life <= 0) { pr.Win.Close(); props.RemoveAt(i); continue; }
+                if (pr.Life < 90 || pr.Life % 30 == 0)
+                    pr.Win.Draw(screenDC, memDC, pr.Hbm, pr.X, pr.Y, (byte)Math.Min(255, pr.Life * 255 / 90));
+            }
+        }
+
+        void ClearProps() { foreach (var pr in props) pr.Win.Close(); props.Clear(); }
+
+        void UpdateGigs() { for (int i = gigs.Count - 1; i >= 0; i--) if (i < gigs.Count) UpdateGig(gigs[i]); }
+
+        void UpdateGig(Gig g)
+        {
+            foreach (var q in g.Crew.ToArray())
+                if (q.Job != g || (q.State != GIG && q.State != GOTO && q.State != SUMMON))
+                {   // picked up, fell off something...: out of it
+                    g.Crew.Remove(q);
+                    if (q.Job == g) { q.Job = null; q.Pose = 0; q.GigV = 0; }
+                }
+            if (!g.Crew.Contains(g.Host) || g.Crew.Count < 2) { EndGig(g); return; }
+            if (g.Phase == 0)
+            {   // everyone making their way over
+                bool there = g.Crew.TrueForAll(q => q.State == GIG && Math.Abs(q.TargetX - q.X) <= 1.5f);
+                if (!there && --g.Wait > 0) return;
+                if (!there)
+                    foreach (var q in g.Crew.ToArray())
+                        if (q.State != GIG) { g.Crew.Remove(q); q.Job = null; q.Pose = 0; q.State = LOOK; q.Timer = 30; q.Tick = 0; }
+                if (!g.Crew.Contains(g.Host) || g.Crew.Count < 2) { EndGig(g); return; }
+                g.Phase = 1; g.T = 0; g.Floor = (int)g.Host.Y;
+            }
+            g.T++;
+            foreach (var q in g.Crew)
+                if (q.Pose == 26 && q.HopOff == 0 && q.HopV == 0 && (ticks + q.Name.Length) % 22 == 0) q.HopV = -3.4f;   // copycat: bunny hops
+            switch (g.Kind - GigFirst)
+            {
+                case 0: Storytime(g); break;
+                case 1: SingAlong(g); break;
+                case 2: FortBuilding(g); break;
+                case 3: SlideTrain(g); break;
+                case 4: Concert(g); break;
+                case 5: Copycat(g); break;
+                case 6: Drill(g); break;
+                case 7: Knitting(g); break;
+                case 8: Workout(g); break;
+                case 9: Portrait(g); break;
+                case 10: TasteTest(g); break;
+                default: HideAndSeek(g); break;
+            }
+        }
+
+        bool AllThere(Gig g) { return g.Crew.TrueForAll(q => Math.Abs(q.TargetX - q.X) <= 1.5f); }
+        Penguin Someone(Gig g, bool host) { var c = host ? g.Crew : g.Crew.FindAll(q => q != g.Host); return c.Count > 0 ? c[rnd.Next(c.Count)] : null; }
+        void Note(Penguin q) { SpawnFloaty(4, q.X + q.Dir * 6, q.Y - HeadOf(q) - 4, q.Dir * 0.2f + (float)(rnd.NextDouble() - 0.5) * 1.0f, -0.55f - (float)rnd.NextDouble() * 0.35f, 0, 80, 40); }
+        void Flakes(float x, float y, int n)
+        {
+            for (int k = 0; k < n; k++)
+                SpawnFloaty(2, x + (float)(rnd.NextDouble() * 2 - 1) * 20, y, (float)(rnd.NextDouble() * 3 - 1.5), -1.4f - (float)rnd.NextDouble() * 1.4f, 0.08f, 50, 50);
+        }
+
+        int GigFrame(Penguin p, ref int drawDir)
+        {
+            int t = p.Tick;
+            if (p.Pose == 9) return (ticks / 5) % 2 == 0 ? Art.Slide : Art.SlideB;          // wheee
+            if (Math.Abs(p.TargetX - p.X) > 1.5f) return (t / 7) % 2 == 0 ? Art.WalkA : Art.WalkB;
+            switch (p.Pose)
+            {
+                case 1:  return p.HopOff < 0 ? Art.ArmsUp : Art.Stand;
+                case 2:  return (t / 90) % 4 == 3 ? Art.SitBlink : Art.Sit;                  // listening
+                case 3:  return (t / 30) % 2 == 0 ? Art.SitNod : Art.Sit;                    // nodding off...
+                case 4:  return (t / 45) % 2 == 0 ? Art.SitSleepA : Art.SitSleepB;           // ...gone
+                case 5:  return (t / 14) % 2 == 0 ? Art.HumA : Art.HumB;                     // telling / singing
+                case 6:  return (ticks / 24) % 2 == 0 ? Art.SwayL : Art.SwayR;               // all swaying together
+                case 7:  return (t / 6) % 2 == 0 ? Art.BuildA : Art.BuildB;                  // packing snow / hammering
+                case 8:  return Art.Crouch;                                                 // scooping up snow
+                case 10: return t < 16 ? Art.DiveA : Art.PlantA;                            // whoops
+                case 11: return (t / 7) % 2 == 0 ? Art.GuitarA : Art.GuitarB;
+                case 12: if ((t / 16) % 2 == 1) drawDir = -p.Dir; return (t / 8) % 2 == 0 ? Art.ArmsUp : Art.WaveA;   // dancing
+                case 13: return (t / 6) % 2 == 0 ? Art.DazedA : Art.DazedB;
+                case 14: return (t / 7) % 2 == 0 ? Art.WaveA : Art.WaveB;                    // clapping, cheering
+                case 15: return (t / 20) % 2 == 0 ? Art.YawnA : Art.YawnB;
+                case 16: return Art.Grump;
+                case 17: return Art.Salute;
+                // copycat moves
+                case 20: return Art.ArmsUp;
+                case 21: return Art.Crouch;
+                case 22: return (t / 10) % 2 == 0 ? Art.BalanceA : Art.BalanceB;
+                case 23: { int s = (t / 5) % 4; if (s == 2) drawDir = -p.Dir; return s % 2 == 1 ? Art.Back : Art.Stand; }   // spin!
+                case 24: return Art.Stretch;
+                case 25: return Art.Salute;
+                case 26: return p.HopOff < 0 ? Art.ArmsUp : Art.Stand;                      // hop
+                case 27: return (t / 7) % 2 == 0 ? Art.WaveA : Art.WaveB;
+                case 28: return Art.Tease;
+                case 30: return (t / 8) % 2 == 0 ? Art.WalkA : Art.WalkB;                    // marching on the spot
+                case 31: return (t / 7) % 2 == 0 ? Art.KnitA : Art.KnitB;
+                case 32: return (t / 9) % 2 == 0 ? Art.DrawA : Art.DrawB;
+                case 33: return (t / 14) % 2 == 0 ? Art.SitEatA : Art.SitEatB;
+                case 34: return (t / 12) % 2 == 0 ? Art.EatA : Art.EatB;
+                case 35: return Art.Attention;
+                case 36: return Art.Doze;
+                case 37: return (t / 40) % 2 == 0 ? Art.PoseA : Art.PoseB;
+                case 38: return (t / 14) % 2 == 0 ? Art.Crouch : Art.Stand;                  // squats
+                case 39: return Art.Back;                                                   // eyes shut, counting
+                case 40: return (t / 4) % 2 == 0 ? Art.ShiverA : Art.ShiverB;
+                case 41: return p.HopOff < 0 ? Art.ArmsUp : Art.Stand;                      // star jumps
+                case 42: return (t / 4) % 2 == 0 ? Art.WalkA : Art.WalkB;                    // running on the spot
+            }
+            return Art.Stand;
+        }
+
+        // ---- Pebble's storytime: everyone nods off one by one... and the storyteller last of all
+        static readonly int[] StoryBits = { BubbleArt.Star, BubbleArt.Fish, BubbleArt.Bang, BubbleArt.Cloud, BubbleArt.Heart, BubbleArt.Question, BubbleArt.Grr };
+
+        void Storytime(Gig g)
+        {
+            int t = g.T, m = g.Order.Count;
+            int gap = Math.Max(70, Math.Min(160, 800 / Math.Max(1, m)));
+            int allAsleep = 260 + gap * m + 60;
+            g.Order.RemoveAll(q => !g.Crew.Contains(q));
+            var host = g.Host;
+            if (t == 1)
+            {
+                foreach (var q in g.Crew) SetPose(q, q == host ? 5 : 2);
+                Say(host, BubbleArt.Pillow, 50);                         // "once upon a time..."
+            }
+            if (t < allAsleep + 80)
+            {
+                if (t % 75 == 40) Say(host, StoryBits[(t / 75) % StoryBits.Length], 50);
+                if (t % 150 == 100) host.FaceDir = -host.FaceDir;          // looks round at everyone
+                if (t % 90 == 60)
+                {
+                    var q = Someone(g, false);
+                    if (q != null && q.Pose == 2) Say(q, rnd.Next(3) == 0 ? BubbleArt.Bang : BubbleArt.Heart, 40);   // ooh!
+                }
+            }
+            for (int i = 0; i < g.Order.Count; i++)
+            {
+                var q = g.Order[i];
+                if (t == 260 + gap * i) SetPose(q, 3);
+                if (t == 260 + gap * i + 60) { SetPose(q, 4); Say(q, BubbleArt.Zzz, 60); }
+            }
+            if (t == allAsleep + 80) { SetPose(host, 15); Say(host, BubbleArt.Cloud, 50); }        // *yaaawn*
+            if (t == allAsleep + 170) SetPose(host, 3);
+            if (t == allAsleep + 230) { SetPose(host, 4); Say(host, BubbleArt.Zzz, 70); }
+            if (t > allAsleep + 230 && t % 80 == 0) { var q = Someone(g, true); if (q != null) Say(q, BubbleArt.Zzz, 50); }
+            if (t == allAsleep + 560)
+            {   // Pip's awake first: hey, how does it end?
+                var pip = g.Crew.Find(q => q.Me.Small) ?? Someone(g, false);
+                if (pip != null) { SetPose(pip, 2); Say(pip, BubbleArt.Question, 60); }
+            }
+            if (t == allAsleep + 640) foreach (var q in g.Crew) { SetPose(q, 1); if (rnd.Next(2) == 0) Say(q, BubbleArt.Bang, 40); }
+            if (t == allAsleep + 680) Say(host, BubbleArt.Heart, 50);
+            if (t >= allAsleep + 740) EndGig(g);
+        }
+
+        // ---- Waddles' sing-along: swaying together, notes floating up; Pip sings it loud (and off-key)
+        void SingAlong(Gig g)
+        {
+            int t = g.T;
+            var host = g.Host;
+            var pip = g.Crew.Find(q => q.Me.Small && q != host);
+            if (t == 1) foreach (var q in g.Crew) SetPose(q, q == host ? 5 : 6);
+            if (t < 880)
+            {
+                if (t % 16 == 0) Note(Someone(g, true));
+                if (t % 55 == 20) Say(Someone(g, true), BubbleArt.Note, 45);
+            }
+            if (pip != null)
+            {
+                if (t == 380)
+                {   // LA LA LAAA
+                    SetPose(pip, 1); pip.HopV = -3.6f; Say(pip, BubbleArt.Note, 60);
+                    for (int k = 0; k < 4; k++) Note(pip);
+                }
+                if (t == 395)
+                    foreach (var q in g.Crew)
+                        if (q != pip && q != host) { SetPose(q, 1); q.FaceDir = pip.X >= q.X ? 1 : -1; if (rnd.Next(2) == 0) Say(q, BubbleArt.Question, 45); }
+                if (t == 470) { Say(host, BubbleArt.Heart, 50); SetPose(pip, 6); }                // that's lovely, dear
+                if (t == 500)
+                    foreach (var q in g.Crew)
+                        if (q != host) { SetPose(q, 6); q.FaceDir = q.TargetX <= g.Center ? 1 : -1; }
+            }
+            if (t == 880)
+                foreach (var q in g.Crew) { SetPose(q, 1); q.HopV = -3.2f; Say(q, BubbleArt.Heart, 45); }   // big finish
+            if (t == 900) for (int k = 0; k < 3; k++) Note(host);
+            if (t >= 960) EndGig(g);
+        }
+
+        // ---- Wobble's snow fort: the others bring the snow, he packs it in... and it comes down on him
+        void FortBuilding(Gig g)
+        {
+            int t = g.T;
+            var host = g.Host;
+            if (t == 1)
+            {
+                g.Fort = new SpriteWindow(SnowArt.FortW, SnowArt.FortH, true);
+                g.Fort.Show();
+                g.FortStage = 0;
+                SetPose(host, 7);
+                Say(host, BubbleArt.Wrench, 50);
+                foreach (var q in g.Crew) if (q != host) { SetPose(q, 7); q.Timer = 40 + rnd.Next(60); }
+            }
+            if (t < 1000)
+            {
+                g.FortStage = Math.Min(3, t / 250);
+                if (t % 30 == 0 && host.Pose == 7) Flakes(g.Center - 18, g.Floor - 20, 1);
+                foreach (var q in g.Crew)
+                {
+                    if (q == host) continue;
+                    switch (q.GigStep)
+                    {
+                        case 0:   // patting snow onto the wall
+                            if (--q.Timer <= 0) { q.GigStep = 1; SetPose(q, 0); q.TargetX = q.GigB; q.GigV = 1.0f; }
+                            break;
+                        case 1:   // off to the snow pile
+                            if (Math.Abs(q.TargetX - q.X) <= 1.5f) { q.GigStep = 2; SetPose(q, 8); q.Timer = 35 + rnd.Next(20); }
+                            break;
+                        case 2:   // scooping
+                            if (--q.Timer <= 0) { q.GigStep = 3; SetPose(q, 0); q.TargetX = q.GigA; if (rnd.Next(3) == 0) Say(q, BubbleArt.Bang, 30); }
+                            break;
+                        default:  // back with it
+                            if (Math.Abs(q.TargetX - q.X) <= 1.5f)
+                            {
+                                q.GigStep = 0; SetPose(q, 7); q.FaceDir = q.X < g.Center ? 1 : -1; q.Timer = 40 + rnd.Next(40);
+                                Flakes(q.X + q.FaceDir * 10, g.Floor - 12, 2);
+                            }
+                            break;
+                    }
+                }
+            }
+            if (t == 1000)
+            {   // done! everyone back to admire it
+                foreach (var q in g.Crew) if (q != host) { q.GigStep = 9; q.TargetX = q.GigA; q.FaceDir = q.GigA < g.Center ? 1 : -1; SetPose(q, 14); }
+                SetPose(host, 1); host.HopV = -3.6f; Say(host, BubbleArt.Star, 60);
+            }
+            if (t == 1040) foreach (var q in g.Crew) if (q != host && rnd.Next(2) == 0) Say(q, BubbleArt.Star, 45);
+            if (t == 1130) { SetPose(host, 7); Say(host, BubbleArt.Wrench, 40); }                   // just one last touch...
+            if (t == 1190)
+            {   // CRUMBLE
+                g.FortStage = 4;
+                Flakes(g.Center, g.Floor - 30, 10);
+                Flakes(host.X, host.Y - 30, 4);
+                SetPose(host, 13); Say(host, BubbleArt.Bang, 60); host.HatAskew = true;
+                foreach (var q in g.Crew) if (q != host) { SetPose(q, 1); q.HopV = -3f; Say(q, BubbleArt.Bang, 40); }
+            }
+            if (t == 1270) foreach (var q in g.Crew) if (q != host) { SetPose(q, 14); if (rnd.Next(2) == 0) Say(q, BubbleArt.Heart, 45); }   // still, it was a great fort
+            if (t == 1330) { SetPose(host, 16); Say(host, BubbleArt.Grr, 40); }
+            if (t == 1400) { SetPose(host, 1); Say(host, BubbleArt.Heart, 50); }
+            if (g.Fort != null && (g.FortStage != g.FortShown || t % 30 == 0))
+            {
+                g.FortShown = g.FortStage;
+                g.Fort.Draw(screenDC, memDC, fortHbm[g.FortStage], (int)g.Center - SnowArt.FortW / 2, g.Floor - SnowArt.FortH + 2);
+            }
+            if (t >= 1480) EndGig(g);
+        }
+
+        // ---- Puddle's slide train: all aboard, one long belly-slide... Wobble at the back doesn't quite stop
+        void SlideTrain(Gig g)
+        {
+            int t = g.T, d = g.Dir;
+            var host = g.Host;
+            var wob = g.Crew.Find(q => q.Name == "Wobble" && q != host);
+            switch (g.Step)
+            {
+                case 0:
+                    if (t == 1) { SetPose(host, 17); Say(host, BubbleArt.Bang, 50); }                     // all aboard!
+                    if (t == 30) foreach (var q in g.Crew) if (q != host) { SetPose(q, 1); q.HopV = -2.6f; }
+                    if (t == 70) { Go(g, d, 3.2f, 9); g.Step = 1; }
+                    break;
+                case 1:
+                    if (t % 12 == 0) Flakes(host.X - d * 8, host.Y - 4, 1);
+                    if (AllThere(g))
+                    {
+                        foreach (var q in g.Crew) { SetPose(q, 1); if (q != wob) q.HopV = -3f; }
+                        Say(host, BubbleArt.Star, 50);
+                        if (wob != null)
+                        {   // ...and he keeps going, face first
+                            SetPose(wob, 10);
+                            Say(wob, BubbleArt.Bang, 45);
+                        }
+                        g.Step = 2; g.Mark = t;
+                    }
+                    break;
+                case 2:
+                    if (wob != null && t - g.Mark == 60) SetPose(wob, 13);
+                    if (t - g.Mark == 70) foreach (var q in g.Crew) if (q != wob && rnd.Next(2) == 0) Say(q, rnd.Next(2) == 0 ? BubbleArt.Heart : BubbleArt.Bang, 40);
+                    if (wob != null && t - g.Mark == 130) { SetPose(wob, 1); wob.HatAskew = false; Say(wob, BubbleArt.Heart, 40); }
+                    if (t - g.Mark == 160) { Go(g, -d, 1.3f, 0); g.Step = 3; }                              // walk back for another go
+                    break;
+                case 3:
+                    if (AllThere(g)) { foreach (var q in g.Crew) q.FaceDir = d; Say(host, BubbleArt.Bang, 45); g.Step = 4; g.Mark = t; }
+                    break;
+                case 4:
+                    if (t - g.Mark == 40) { Go(g, d, 3.4f, 9); g.Step = 5; }
+                    break;
+                case 5:
+                    if (t % 12 == 0) Flakes(host.X - d * 8, host.Y - 4, 1);
+                    if (AllThere(g))
+                    {
+                        foreach (var q in g.Crew) { SetPose(q, 1); q.HopV = -3.2f; Say(q, BubbleArt.Heart, 45); }
+                        Say(host, BubbleArt.Star, 60);
+                        g.Step = 6; g.Mark = t;
+                    }
+                    break;
+                default:
+                    if (t - g.Mark >= 100) EndGig(g);
+                    break;
+            }
+            if (t > 2400) EndGig(g);          // stuck somewhere: that'll do
+        }
+
+        void Go(Gig g, int d, float v, int pose)
+        {
+            float shift = d * SlideRun;
+            var wa = WorkAreaAt(g.Center);
+            foreach (var q in g.Crew) shift = d > 0 ? Math.Min(shift, wa.Right - 30 - q.X) : Math.Max(shift, wa.Left + 30 - q.X);   // the whole train stops at the edge
+            foreach (var q in g.Crew) { q.TargetX = q.X + shift; q.GigV = v; q.FaceDir = d; SetPose(q, pose); }
+        }
+
+        // ---- Ziggy's concert: guitar solo, the family dancing in front
+        void Concert(Gig g)
+        {
+            int t = g.T;
+            var host = g.Host;
+            if (t == 1) { SetPose(host, 11); foreach (var q in g.Crew) if (q != host) SetPose(q, 12); }
+            if (t < 1000)
+            {
+                if (t % 14 == 0) Note(host);
+                if (t % 45 == 30) { var q = Someone(g, false); if (q != null) Say(q, rnd.Next(3) == 0 ? BubbleArt.Star : BubbleArt.Heart, 40); }
+                if (t % 160 == 80 && (t < 480 || t > 620)) host.FaceDir = -host.FaceDir;
+            }
+            if (t == 480) { host.HopV = -4.2f; Say(host, BubbleArt.Star, 60); foreach (var q in g.Crew) if (q != host) SetPose(q, 1); }   // the solo!
+            if (t > 480 && t < 600)
+            {
+                if (t % 6 == 0) Note(host);
+                foreach (var q in g.Crew) if (q != host && q.HopOff == 0 && q.HopV == 0 && (t + q.Name.Length * 7) % 24 == 0) q.HopV = -3.4f;
+                if (host.HopOff == 0 && host.HopV == 0 && t % 40 == 0) host.HopV = -3.8f;
+            }
+            if (t == 600) foreach (var q in g.Crew) if (q != host) SetPose(q, 12);
+            if (t == 1000)
+            {
+                SetPose(host, 1); host.HopV = -4f; Say(host, BubbleArt.Star, 60);
+                foreach (var q in g.Crew) if (q != host) { SetPose(q, 14); Say(q, BubbleArt.Heart, 50); }
+            }
+            if (t == 1010) for (int k = 0; k < 4; k++) SpawnFloaty(rnd.Next(2), host.X + rnd.Next(-20, 21), host.Y - HeadOf(host) - 6, (float)(rnd.NextDouble() - 0.5), -1.2f, 0, 70, 40);
+            if (t >= 1100) EndGig(g);
+        }
+
+        // ---- Pip's copycat: he does a move, everyone copies... mostly
+        void Copycat(Gig g)
+        {
+            int t = g.T;
+            var host = g.Host;
+            const int Rounds = 7, Len = 150;
+            int r = (t - 40) / Len, s = (t - 40) % Len;
+            if (t >= 40 && r < Rounds)
+            {
+                if (s == 0)
+                {
+                    int move = r == Rounds - 1 ? 3 : rnd.Next(9);       // the last one's always a spin
+                    if (move == g.Last) move = (move + 1 + rnd.Next(8)) % 9;
+                    if (r == Rounds - 1) move = 3;
+                    g.Last = move; g.Odd = null;
+                    SetPose(host, 20 + move); if (move == 6) host.HopV = -3.4f;
+                    Say(host, BubbleArt.Bang, 40);
+                }
+                if (s == 40)
+                {
+                    var others = g.Crew.FindAll(q => q != host);
+                    if (r % 2 == 1 && others.Count > 1 && r < Rounds - 1) g.Odd = others[rnd.Next(others.Count)];
+                    foreach (var q in others)
+                    {
+                        int mv = q == g.Odd ? (g.Last + 1 + rnd.Next(8)) % 9 : g.Last;
+                        SetPose(q, 20 + mv); if (mv == 6) q.HopV = -3.4f;
+                    }
+                    if (g.Odd != null) Say(g.Odd, BubbleArt.Question, 45);
+                }
+                if (s == 80)
+                {
+                    if (g.Odd != null) { Say(host, BubbleArt.Grr, 40); }       // nooo, like THIS
+                    else Say(host, BubbleArt.Heart, 35);
+                }
+                if (s == 100 && g.Odd != null) { SetPose(g.Odd, 20 + g.Last); Say(g.Odd, BubbleArt.Bang, 30); }
+                if (s == 125 && r < Rounds - 1) foreach (var q in g.Crew) SetPose(q, 0);
+                if (r == Rounds - 1 && s == 110)
+                {   // all that spinning
+                    var dizzy = g.Crew.Find(q => q.Name == "Wobble" && q != host) ?? Someone(g, false);
+                    if (dizzy != null) { SetPose(dizzy, 13); Say(dizzy, BubbleArt.Question, 50); }
+                    foreach (var q in g.Crew) if (q != dizzy) SetPose(q, 0);
+                }
+            }
+            int end = 40 + Rounds * Len;
+            if (t == end) { SetPose(host, 1); host.HopV = -3.6f; Say(host, BubbleArt.Heart, 50); foreach (var q in g.Crew) if (q != host) { SetPose(q, 14); } }
+            if (t >= end + 90) EndGig(g);
+        }
+
+        Penguin Named(Gig g, string name) { return g.Crew.Find(q => q.Name == name && q != g.Host); }
+
+        // ---- Captain Bubbles' drill practice
+        void Drill(Gig g)
+        {
+            int t = g.T;
+            var host = g.Host;
+            var line = g.Crew.FindAll(q => q != host);
+            if (t == 1) { SetPose(host, 35); foreach (var q in line) SetPose(q, 35); Say(host, BubbleArt.Bang, 50); }
+            int c = (t - 60) / 130, s = (t - 60) % 130;
+            if (t < 60 || c > 5) { if (t >= 60 + 6 * 130 + 40) EndGig(g); return; }
+            if (s == 0) { Say(host, BubbleArt.Bang, 45); host.HopV = -2f; }                         // ATTEN-TION!
+            switch (c)
+            {
+                case 0:   // salute
+                    if (s == 20) { SetPose(host, 17); foreach (var q in line) SetPose(q, 25); }
+                    if (s == 100) { SetPose(host, 35); foreach (var q in line) SetPose(q, 35); }
+                    break;
+                case 1:   // quick march (on the spot)
+                    if (s == 20) { SetPose(host, 30); foreach (var q in line) SetPose(q, 30); }
+                    if (s == 110) { SetPose(host, 35); foreach (var q in line) SetPose(q, 35); }
+                    break;
+                case 2:   // about... turn! (Pearl turns the wrong way)
+                    if (s == 20)
+                    {
+                        g.Odd = Named(g, "Pearl") ?? (line.Count > 1 ? line[rnd.Next(line.Count)] : null);
+                        foreach (var q in line) if (q != g.Odd) q.FaceDir = g.Dir;
+                        if (g.Odd != null) { g.Odd.FaceDir = -g.Dir; g.Odd.HopV = -2.4f; Say(g.Odd, BubbleArt.Question, 45); }
+                    }
+                    if (s == 60 && g.Odd != null) Say(host, BubbleArt.Grr, 40);
+                    if (s == 85 && g.Odd != null) { g.Odd.FaceDir = g.Dir; Say(g.Odd, BubbleArt.Bang, 30); }
+                    break;
+                case 3:   // and back
+                    if (s == 20) foreach (var q in line) q.FaceDir = -g.Dir;
+                    if (s == 70) { var b = Named(g, "Bolt"); if (b != null) Say(b, BubbleArt.Star, 40); }
+                    break;
+                case 4:   // Mochi's dozed off on her feet
+                {
+                    var m = Named(g, "Mochi") ?? (line.Count > 0 ? line[line.Count - 1] : null);
+                    if (m == null) break;
+                    if (s == 1) { SetPose(m, 36); Say(m, BubbleArt.Zzz, 60); }
+                    if (s == 60) { host.HopV = -3.6f; Say(host, BubbleArt.Grr, 50); }
+                    if (s == 75) { SetPose(m, 35); m.HopV = -3f; Say(m, BubbleArt.Bang, 40); }
+                    break;
+                }
+                default:  // dismissed!
+                    if (s == 10) SetPose(host, 17);
+                    if (s == 40) foreach (var q in line) SetPose(q, 25);
+                    if (s == 100)
+                    {
+                        Say(host, BubbleArt.Star, 50);
+                        foreach (var q in line) { SetPose(q, 1); q.HopV = -3.2f; if (rnd.Next(2) == 0) Say(q, BubbleArt.Heart, 40); }
+                    }
+                    break;
+            }
+        }
+
+        // ---- Juniper's knitting circle
+        void Knitting(Gig g)
+        {
+            int t = g.T;
+            var host = g.Host;
+            var bolt = Named(g, "Bolt"); var bub = Named(g, "Bubbles"); var mochi = Named(g, "Mochi"); var doodle = Named(g, "Doodle");
+            if (t == 1)
+                foreach (var q in g.Crew) SetPose(q, q == doodle ? 32 : q == mochi ? 33 : 31);   // Doodle sketches instead; Mochi brought snacks
+            if (t < 800 && t % 70 == 35) { var q = Someone(g, true); if (q != null && q.Pose == 31) Say(q, rnd.Next(3) == 0 ? BubbleArt.Note : BubbleArt.Heart, 40); }
+            if (bolt != null)
+            {   // too fast: all tangled up
+                if (t == 280) { SetPose(bolt, 13); Say(bolt, BubbleArt.Question, 50); }
+                if (t == 330) Say(host, BubbleArt.Heart, 45);
+                if (t == 400) { SetPose(bolt, 31); Say(bolt, BubbleArt.Bang, 35); }
+            }
+            if (bub != null)
+            {   // dropped a stitch: hmph
+                if (t == 500) { SetPose(bub, 16); Say(bub, BubbleArt.Grr, 45); }
+                if (t == 560) Say(host, BubbleArt.Heart, 45);
+                if (t == 600) SetPose(bub, 31);
+            }
+            if (mochi != null && t == 640) { SetPose(mochi, 4); Say(mochi, BubbleArt.Zzz, 60); }
+            if (doodle != null && t == 450) Say(doodle, BubbleArt.Star, 40);
+            if (t == 820)
+            {   // finished! a scarf
+                SetPose(host, 1); host.HopV = -3.4f; Say(host, BubbleArt.Star, 60);
+                foreach (var q in g.Crew) if (q != host && q != mochi) { SetPose(q, 14); if (rnd.Next(2) == 0) Say(q, BubbleArt.Heart, 45); }
+            }
+            if (t == 870 && mochi != null) { SetPose(mochi, 14); Say(mochi, BubbleArt.Bang, 30); }
+            if (t >= 940) EndGig(g);
+        }
+
+        // ---- Bolt's workout: star jumps, squats, stretches, running on the spot
+        void Workout(Gig g)
+        {
+            int t = g.T;
+            var host = g.Host;
+            var mochi = Named(g, "Mochi"); var jun = Named(g, "Juniper");
+            const int Len = 170;
+            int seg = (t - 30) / Len, s = (t - 30) % Len;
+            if (t == 1) { SetPose(host, 37); Say(host, BubbleArt.Bang, 45); }
+            if (t >= 30 && seg < 4)
+            {
+                if (s == 0)
+                {
+                    Say(host, BubbleArt.Bang, 40);
+                    int pose = seg == 0 ? 41 : seg == 1 ? 38 : seg == 2 ? 24 : 42;
+                    foreach (var q in g.Crew)
+                        if (q.Pose != 33) SetPose(q, q == jun && pose == 42 ? 30 : pose);         // Juniper jogs gently
+                }
+                if (seg == 0 && s % 24 == 0) foreach (var q in g.Crew) if (q.Pose == 41 && q.HopOff == 0) q.HopV = -3.2f;
+                if (seg == 3 && s % 50 == 25) Flakes(Someone(g, true).X, g.Floor - 4, 1);
+                if (mochi != null && seg == 1 && s == 70) { SetPose(mochi, 33); Say(mochi, BubbleArt.Fish, 50); }   // snack break
+                if (mochi != null && seg == 1 && s == 100) Say(host, BubbleArt.Grr, 40);
+                if (s == 120 && seg != 1) { var q = Someone(g, false); if (q != null && q.Pose != 33) Say(q, BubbleArt.Cloud, 40); }   // phew
+            }
+            int end = 30 + 4 * Len;
+            if (t == end)
+            {   // Bolt flexes; everyone else flops down
+                SetPose(host, 37); Say(host, BubbleArt.Star, 60); host.HopV = -3f;
+                foreach (var q in g.Crew) if (q != host && q.Pose != 33) { SetPose(q, 2); Say(q, BubbleArt.Cloud, 50); }
+            }
+            if (t == end + 60 && mochi != null) Say(mochi, BubbleArt.Heart, 40);
+            if (t >= end + 120) EndGig(g);
+        }
+
+        // ---- Doodle's portrait sitting: everyone holds a pose while it comes together on the easel
+        void Portrait(Gig g)
+        {
+            int t = g.T;
+            var host = g.Host;
+            var sitters = g.Crew.FindAll(q => q != host);
+            var pearl = Named(g, "Pearl"); var bolt = Named(g, "Bolt"); var mochi = Named(g, "Mochi"); var bub = Named(g, "Bubbles");
+            if (t == 1)
+            {
+                var hats = new Color[sitters.Count]; var small = new bool[sitters.Count];
+                var ordered = new List<Penguin>(sitters);
+                ordered.Sort((a, b) => a.X.CompareTo(b.X));
+                for (int i = 0; i < ordered.Count; i++)
+                {
+                    small[i] = ordered[i].Me.Small;
+                    switch (ordered[i].Name)
+                    {
+                        case "Bubbles": hats[i] = Color.FromArgb(40, 60, 130); break;
+                        case "Juniper": hats[i] = Color.FromArgb(150, 90, 175); break;
+                        case "Bolt": hats[i] = Color.FromArgb(225, 50, 50); break;
+                        case "Mochi": hats[i] = Color.FromArgb(250, 140, 180); break;
+                        case "Pearl": hats[i] = Color.FromArgb(250, 246, 225); break;
+                        default: hats[i] = Color.Transparent; break;
+                    }
+                }
+                g.Pics = new IntPtr[4];
+                for (int i = 0; i < 4; i++) using (var b = SnowArt.RenderEasel(i, hats, small)) g.Pics[i] = Art.ToHBitmap(b);
+                g.Easel = new SpriteWindow(SnowArt.EaselW, SnowArt.EaselH, true);
+                g.Easel.Show();
+                g.Pic = 0;
+                SetPose(host, 32);
+                foreach (var q in sitters) SetPose(q, q == bub ? 35 : q == bolt ? 37 : q == mochi ? 34 : 1);
+                Say(host, BubbleArt.Bang, 40);                                         // hold still!
+            }
+            if (t < 880) g.Pic = Math.Min(2, t / 290 + 1);
+            if (t < 880 && t % 120 == 60) Say(host, BubbleArt.Star, 35);
+            if (pearl != null)
+            {   // can't keep still
+                if (t == 300) { pearl.HopV = -3.4f; Say(pearl, BubbleArt.Heart, 40); }
+                if (t == 330) { pearl.HopV = -3.4f; }
+                if (t == 350) Say(host, BubbleArt.Grr, 45);
+                if (t == 380) Say(pearl, BubbleArt.Bang, 30);
+            }
+            if (bolt != null)
+            {
+                if (t == 520) { SetPose(bolt, 24); Say(bolt, BubbleArt.Star, 40); }   // a better angle
+                if (t == 550) Say(host, BubbleArt.Grr, 45);
+                if (t == 590) SetPose(bolt, 37);
+            }
+            if (mochi != null && t == 700) { SetPose(mochi, 36); Say(mochi, BubbleArt.Zzz, 60); }
+            if (t == 880)
+            {   // done: come and see
+                g.Pic = 3;
+                SetPose(host, 1); host.HopV = -3f; Say(host, BubbleArt.Star, 60);
+                for (int i = 0; i < sitters.Count; i++)
+                {
+                    var q = sitters[i];
+                    SetPose(q, 0); q.GigV = 1.1f;
+                    q.TargetX = GigX(g, g.EaselX + g.Dir * (32 + 26 * i)); q.FaceDir = -g.Dir;
+                }
+            }
+            if (t == 1000) foreach (var q in sitters) { SetPose(q, 14); if (rnd.Next(2) == 0) Say(q, q == bub ? BubbleArt.Star : BubbleArt.Heart, 45); }
+            if (t == 1040) { SetPose(host, 28); Say(host, BubbleArt.Grr, 40); }       // hmph, it's alright
+            if (t == 1110) { SetPose(host, 1); Say(host, BubbleArt.Heart, 45); }
+            if (g.Easel != null && g.Pic >= 0 && (g.Pic != g.PicShown || t % 30 == 0))
+            {
+                g.PicShown = g.Pic;
+                g.Easel.Draw(screenDC, memDC, g.Pics[g.Pic], (int)g.EaselX - SnowArt.EaselW / 2, g.Floor - SnowArt.EaselH + 2);
+            }
+            if (t >= 1180) EndGig(g);
+        }
+
+        // ---- Mochi's taste test: one at a time to the pot; everyone has an opinion; she finishes it off
+        void TasteTest(Gig g)
+        {
+            int t = g.T;
+            var host = g.Host;
+            g.Order.RemoveAll(q => !g.Crew.Contains(q));
+            if (t == 1)
+            {
+                g.Pot = new SpriteWindow(SnowArt.BucketW, SnowArt.BucketH, true);
+                g.Pot.Show();
+                SetPose(host, 7);
+                foreach (var q in g.Order) SetPose(q, 1);
+                g.Step = 0; g.Sub = 0; g.Mark = 60;
+            }
+            if (g.Pot != null && (t == 2 || t % 30 == 0))
+                g.Pot.Draw(screenDC, memDC, bucketHbm, (int)g.PotX - SnowArt.BucketW / 2, g.Floor - SnowArt.BucketH + 2);
+            if (t % 40 == 0 && g.Step < g.Order.Count) SpawnFloaty(3, g.PotX + rnd.Next(-6, 7), g.Floor - SnowArt.BucketH + 4, 0, -0.4f, 0, 50, 40);   // steam
+            if (g.Step < g.Order.Count)
+            {
+                var q = g.Order[g.Step];
+                int s = t - g.Mark;
+                switch (g.Sub)
+                {
+                    case 0:   // up you come
+                        if (s >= 0) { q.TargetX = GigX(g, g.PotX + g.Dir * 25); q.GigV = 1.1f; q.FaceDir = -g.Dir; SetPose(q, 0); Say(host, BubbleArt.Fish, 40); g.Sub = 1; }
+                        break;
+                    case 1:
+                        if (Math.Abs(q.TargetX - q.X) <= 1.5f) { SetPose(q, 34); g.Sub = 2; g.Mark = t; }
+                        break;
+                    case 2:   // ...and the verdict
+                        if (s == 70)
+                        {
+                            switch (q.Name)
+                            {
+                                case "Bubbles": SetPose(q, 25); Say(q, BubbleArt.Star, 50); break;                  // acceptable!
+                                case "Bolt": SetPose(q, 1); q.HopV = -4.2f; Say(q, BubbleArt.Bang, 50); Flakes(q.X, q.Y - 30, 2); break;   // HOT
+                                case "Doodle": SetPose(q, 28); Say(q, BubbleArt.Question, 50); break;               // needs salt
+                                case "Pearl": SetPose(q, 1); q.HopV = -3f; Say(q, BubbleArt.Hearts, 50); break;
+                                default: SetPose(q, 1); Say(q, BubbleArt.Heart, 50); break;
+                            }
+                            SetPose(host, 1); Say(host, q.Name == "Doodle" ? BubbleArt.Grr : BubbleArt.Heart, 40);
+                        }
+                        if (s == 90 && q.Name == "Bolt") SetPose(q, 40);
+                        if (s == 130) { q.TargetX = q.GigA; SetPose(q, 0); g.Sub = 3; }
+                        break;
+                    default:
+                        if (Math.Abs(q.TargetX - q.X) <= 1.5f) { SetPose(q, 1); q.FaceDir = -g.Dir; SetPose(host, 7); g.Step++; g.Sub = 0; g.Mark = t + 20; }
+                        break;
+                }
+                return;
+            }
+            // nobody left: more for Mochi
+            if (g.Sub == 0) { g.Sub = 1; g.Mark = t; SetPose(host, 34); Say(host, BubbleArt.Hearts, 50); }
+            int e = t - g.Mark;
+            if (e == 140) { SetPose(host, 36); Say(host, BubbleArt.Zzz, 60); foreach (var q in g.Order) SetPose(q, 14); }
+            if (e == 200) foreach (var q in g.Order) if (rnd.Next(2) == 0) Say(q, BubbleArt.Heart, 40);
+            if (e >= 300 || t > 3000) EndGig(g);
+        }
+
+        // ---- Pearl's hide and seek: she counts, everyone scatters across their side, she finds them one by one
+        void HideAndSeek(Gig g)
+        {
+            int t = g.T;
+            var host = g.Host;
+            var mochi = Named(g, "Mochi");
+            if (t == 1)
+            {
+                SetPose(host, 39); Say(host, BubbleArt.Bang, 40);
+                float lo, hi; Span(out lo, out hi);
+                float third = (hi - lo) / 3;
+                var wa = WorkAreaAt(g.Center);
+                float a = Math.Max(wa.Left + 30, g.Frost ? hi - third + 20 : lo + 20), b = Math.Min(wa.Right - 30, g.Frost ? hi - 20 : lo + third - 20);
+                if (b - a < 200) { a = Math.Max(wa.Left + 30, g.Center - 220); b = Math.Min(wa.Right - 30, g.Center + 220); }
+                var hiders = g.Crew.FindAll(q => q != host);
+                var spots = new List<float>();
+                for (int j = 0; j < hiders.Count; j++)
+                {
+                    float x = a + (b - a) * (j + 0.5f) / hiders.Count;
+                    if (Math.Abs(x - g.Center) < 45) x = g.Center + (x >= g.Center ? 45 : -45);
+                    spots.Add(x);
+                }
+                for (int i = spots.Count - 1; i > 0; i--) { int j = rnd.Next(i + 1); float tmp = spots[i]; spots[i] = spots[j]; spots[j] = tmp; }
+                for (int i = 0; i < hiders.Count; i++)
+                {
+                    var q = hiders[i];
+                    q.GigB = spots[i]; q.TargetX = spots[i]; q.GigV = 1.8f; SetPose(q, 0); q.GigStep = 0; q.Timer = 0;
+                    q.FaceDir = rnd.Next(2) == 0 ? 1 : -1;
+                }
+                hiders.Sort((p, q) => Math.Abs(p.GigB - g.Center).CompareTo(Math.Abs(q.GigB - g.Center)));
+                if (mochi != null) { hiders.Remove(mochi); hiders.Add(mochi); }       // she's found last (she's asleep)
+                g.Order = hiders;
+            }
+            const int Count = 400;
+            foreach (var q in g.Order)
+            {   // building a snow pile to hide in: three pats, then duck down inside it
+                if (q.GigStep == 0 && t < Count && Math.Abs(q.TargetX - q.X) <= 1.5f) { q.GigStep = 1; q.Timer = 0; SetPose(q, 7); q.FaceDir = rnd.Next(2) == 0 ? 1 : -1; }
+                if (q.GigStep >= 1 && q.GigStep <= 3)
+                {
+                    if (q.Timer++ == 0)
+                    {
+                        SpriteWindow w;
+                        if (!g.Piles.TryGetValue(q, out w)) { w = new SpriteWindow(SnowArt.PileW, SnowArt.PileH, true); w.Show(); g.Piles[q] = w; }
+                        w.Draw(screenDC, memDC, pileHbm[q.GigStep - 1], (int)q.GigB - SnowArt.PileW / 2, g.Floor - SnowArt.PileH + 3);
+                        Flakes(q.GigB, g.Floor - 8, 1);
+                    }
+                    if (q.Timer >= 32)
+                    {
+                        q.Timer = 0;
+                        if (++q.GigStep == 4)
+                        {
+                            SetPose(q, 8);                                               // in you go
+                            SpriteWindow w;
+                            if (g.Piles.TryGetValue(q, out w)) Native.SetWindowPos(w.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0013);
+                        }
+                    }
+                }
+                if (q.GigStep == 4 && q == mochi && t % 140 == 70) Say(q, BubbleArt.Zzz, 60);   // so cosy in here...
+            }
+            if (t < Count)
+            {
+                if (t % 50 == 25) Say(host, BubbleArt.Note, 35);                         // ...three, four, five...
+                return;
+            }
+            if (t == Count)
+            {
+                foreach (var q in g.Order)
+                    if (q.GigStep < 4)
+                    {   // didn't finish in time: just duck down where they are
+                        q.GigStep = 4; SetPose(q, 8); q.TargetX = q.X; q.GigB = q.X;
+                        SpriteWindow w;
+                        if (!g.Piles.TryGetValue(q, out w)) { w = new SpriteWindow(SnowArt.PileW, SnowArt.PileH, true); w.Show(); g.Piles[q] = w; }
+                        w.Draw(screenDC, memDC, pileHbm[2], (int)q.GigB - SnowArt.PileW / 2, g.Floor - SnowArt.PileH + 3);
+                    }
+            }
+            if (t == Count) { SetPose(host, 1); host.HopV = -3.4f; Say(host, BubbleArt.Bang, 45); g.Step = 0; g.Sub = 0; g.Mark = t; host.GigV = 1.3f; }
+            g.Order.RemoveAll(q => !g.Crew.Contains(q));
+            if (g.Step < g.Order.Count)
+            {
+                var q = g.Order[g.Step];
+                switch (g.Sub)
+                {
+                    case 0:
+                        if (t - g.Mark < 30) break;
+                        for (int j = g.Step + 1; j < g.Order.Count; j++)
+                        {   // whoever's nearest next (Mochi always last)
+                            var o = g.Order[j];
+                            if (o != mochi && (q == mochi || Math.Abs(o.X - host.X) < Math.Abs(q.X - host.X))) { g.Order[j] = q; g.Order[g.Step] = o; q = o; }
+                        }
+                        SetPose(host, 0);
+                        host.TargetX = GigX(g, q.X + (q.X >= host.X ? -30 : 30));
+                        g.Sub = 1;
+                        break;
+                    case 1:
+                        if (Math.Abs(host.TargetX - host.X) <= 1.5f)
+                        {
+                            host.FaceDir = q.X >= host.X ? 1 : -1;
+                            if (q == mochi) { Say(host, BubbleArt.Question, 50); g.Sub = 2; g.Mark = t; break; }   // ...where is she?
+                            g.Sub = 3; g.Mark = t;
+                        }
+                        break;
+                    case 2:   // looking round... oh, there!
+                        if (t - g.Mark == 40) host.FaceDir = -host.FaceDir;
+                        if (t - g.Mark == 80) { host.FaceDir = -host.FaceDir; g.Sub = 3; g.Mark = t; }
+                        break;
+                    default:  // found you!
+                        if (t - g.Mark == 1)
+                        {   // the pile bursts and out they pop
+                            Say(host, BubbleArt.Star, 40);
+                            SpriteWindow w;
+                            if (g.Piles.TryGetValue(q, out w)) { w.Close(); g.Piles.Remove(q); }
+                            Flakes(q.GigB, g.Floor - 14, 8);
+                            SetPose(q, 1); q.HopV = -3.8f; Say(q, BubbleArt.Bang, 40);
+                        }
+                        if (t - g.Mark == 40)
+                        {   // back to base
+                            q.TargetX = q.GigA; q.FaceDir = q.GigA <= g.Center ? 1 : -1; q.GigV = 1.2f; SetPose(q, 14);
+                            g.Step++; g.Sub = 0; g.Mark = t;
+                        }
+                        break;
+                }
+                return;
+            }
+            if (g.Sub != 9) { g.Sub = 9; g.Mark = t; host.TargetX = g.Center; host.FaceDir = 1; SetPose(host, 0); }
+            if (g.Sub == 9 && Math.Abs(host.TargetX - host.X) <= 1.5f && g.Mark > 0 && t - g.Mark > 1 && host.Pose == 0)
+            {
+                g.Mark = t;
+                foreach (var q in g.Crew) { SetPose(q, 1); q.HopV = -3.2f; if (q == host || rnd.Next(2) == 0) Say(q, BubbleArt.Heart, 45); }
+                host.Pose = 1;
+                g.Mark = -t;                                                       // remember when we cheered
+            }
+            if (g.Mark < 0 && t + g.Mark >= 90) EndGig(g);
+            if (t > 4000) EndGig(g);
+        }
+
         // ---- family huddle
 
         void StartHuddle()
@@ -6198,7 +8863,8 @@ namespace DesktopPenguins
             var crew = PickGroup(12, null, true);
             if (crew == null) return;
             var wa = WorkAreaAt(crew[0].X);
-            float c = Clamp(crew.Exists(IsFrost) ? MiddleSpot(140) : crew[0].X, wa.Left + 140, wa.Right - 140);
+            float c = Clamp(crew.Exists(IsFrost) && crew.Exists(IsCore) ? MiddleSpot(140) : crew[0].X, wa.Left + 140, wa.Right - 140);
+            c = TurfX(c, crew.Count * 11 + 20, crew);
             var h = new Huddle { Order = PipInMiddle(crew), Center = c, Timer = 1100 };
             for (int i = 0; i < h.Order.Count; i++)
             {
@@ -6209,7 +8875,7 @@ namespace DesktopPenguins
             huddle = h;
         }
 
-        static float HuddleSlot(Huddle h, int i) { return h.Center + (i - (h.Order.Count - 1) / 2f) * 15f; }
+        static float HuddleSlot(Huddle h, int i) { return h.Center + (i - (h.Order.Count - 1) / 2f) * 21f; }
 
         void UpdateHuddle()
         {
@@ -6315,9 +8981,11 @@ namespace DesktopPenguins
             var crew = PickGroup(12, null, true);
             if (crew == null) return;
             var wa = WorkAreaAt(crew[0].X);
-            float c = Clamp(crew.Exists(IsFrost) ? MiddleSpot(240) : crew[0].X, wa.Left + 220, wa.Right - 220);
+            bool both = crew.Exists(IsFrost) && crew.Exists(IsCore);
+            float c = Clamp(both ? MiddleSpot(240) : crew[0].X, wa.Left + 220, wa.Right - 220);
+            c = TurfX(c, crew.Count * 16 + 30, crew);
             var ph = new Photo { Crew = crew, Timer = 450, PebbleNaps = rnd.Next(2) == 0 };
-            if (crew.Exists(IsFrost))
+            if (both)
             {   // both families: Pip and Pearl in the middle, the dads either side of them, everyone else on their own side
                 var fam = crew.FindAll(q => !IsFrost(q)); var fro = crew.FindAll(IsFrost);
                 foreach (var team in new[] { fam, fro })
@@ -6334,9 +9002,20 @@ namespace DesktopPenguins
                 photo = ph;
                 return;
             }
-            var z = crew.Find(q => q.Me.Leader);
+            var z = crew.Find(IsHead);
             var pip = crew.Find(q => q.Me.Small);
-            var rest = crew.FindAll(q => q != z && q != pip);
+            {   // every other photo, someone takes it: Wobble for the family, Doodle for the Frostbites
+                int turn = frostTurn ? fPhotoTurn++ : photoTurn++;
+                var snap = turn % 2 == 1 && crew.Count >= 4 ? crew.Find(q => q.Name == (frostTurn ? "Doodle" : "Wobble")) : null;
+                if (snap != null && snap != z && snap != pip)
+                {
+                    ph.Snapper = snap;
+                    int side = frostTurn ? -1 : 1;                                    // out front, towards the middle of the screen
+                    int ranks = (crew.Count - 2 + 1) / 2;
+                    SendTo(snap, ph, Clamp(c + side * (ranks * 32 + 80), wa.Left + 30, wa.Right - 30), -side, PHOTO);
+                }
+            }
+            var rest = crew.FindAll(q => q != z && q != pip && q != ph.Snapper);
             rest.Sort((a, b) => (IsCore(b) ? 1 : 0).CompareTo(IsCore(a) ? 1 : 0));   // family nearest the middle
             float mid = c;
             if (z != null) SendTo(z, ph, c, -1, PHOTO);                              // Ziggy in the middle...
@@ -6362,13 +9041,44 @@ namespace DesktopPenguins
                     if (ph.Crew.TrueForAll(q => q.State == PHOTO) || --ph.Timer <= 0)
                     {
                         ph.Phase = 1; ph.Timer = 70;
-                        var z = ph.Crew.Find(q => q.Me.Leader) ?? ph.Crew[0];
-                        Say(z, BubbleArt.Bang, 60);                                    // "everyone, say cheese!"
+                        if (ph.Snapper != null && ph.Snapper.Job == ph)
+                        {
+                            ph.Timer = 150;
+                            ph.Cam = new SpriteWindow(SnowArt.CamW, SnowArt.CamH, true);
+                            ph.Cam.Show();
+                            Say(ph.Snapper, BubbleArt.Bang, 60);                       // "say cheese!"
+                            if (ph.Snapper.Name == "Wobble") ph.Snapper.FaceDir = -ph.Snapper.FaceDir;   // ...pointing it the wrong way
+                        }
+                        else
+                        {
+                            ph.Snapper = null;
+                            var z = ph.Crew.Find(q => q.Me.Leader) ?? ph.Crew[0];
+                            Say(z, BubbleArt.Bang, 60);                                // "everyone, say cheese!"
+                        }
                     }
                     return;
                 case 1:     // holding still...
-                    if (--ph.Timer <= 0) { ph.Phase = 2; ph.Timer = 18; ShowFlash(ph); }
+                {
+                    var sn = ph.Snapper != null && ph.Snapper.Job == ph ? ph.Snapper : null;
+                    if (sn != null)
+                    {
+                        if (sn.Name == "Wobble")
+                        {
+                            if (ph.Timer == 120) { var q = ph.Crew.Find(o => o != sn); if (q != null) Say(q, BubbleArt.Question, 45); }
+                            if (ph.Timer == 95) { sn.FaceDir = -sn.FaceDir; Say(sn, BubbleArt.Bang, 35); }   // oh! other way
+                        }
+                        else if (ph.Timer == 115)
+                        {   // Doodle: chin up, hold STILL
+                            var q = ph.Crew.Find(o => o.Me.Small && o != sn) ?? ph.Crew.Find(o => o != sn);
+                            if (q != null) { q.HopV = -3f; Say(q, BubbleArt.Heart, 35); }
+                            Say(sn, BubbleArt.Grr, 45);
+                        }
+                        if (ph.Cam != null)
+                            ph.Cam.Draw(screenDC, memDC, camHbm[sn.Dir > 0 ? 1 : 0], (int)sn.X + sn.Dir * 9 - SnowArt.CamW / 2, (int)(sn.Y - HeadOf(sn) * 0.62f) - SnowArt.CamH / 2);
+                    }
+                    if (--ph.Timer <= 0) { ph.Phase = 2; ph.Timer = 18; ShowFlash(ph); if (sn != null) Say(sn, BubbleArt.Star, 50); }
                     return;
+                }
                 case 2:     // FLASH
                     if (ph.Flash != null)
                         ph.Flash.Draw(screenDC, memDC, ph.FlashBmp, ph.FX, ph.FY, (byte)(230 * ph.Timer / 18));
@@ -6390,7 +9100,7 @@ namespace DesktopPenguins
         void ShowFlash(Photo ph)
         {
             float lo = float.MaxValue, hi = float.MinValue, floorY = 0;
-            foreach (var q in ph.Crew) { lo = Math.Min(lo, q.X); hi = Math.Max(hi, q.X); floorY = q.Y; }
+            foreach (var q in ph.Crew) { if (q == ph.Snapper) continue; lo = Math.Min(lo, q.X); hi = Math.Max(hi, q.X); floorY = q.Y; }
             int w = (int)(hi - lo) + 160, h = 150;
             using (var b = new Bitmap(w, h, PixelFormat.Format32bppPArgb))
             {
@@ -6405,6 +9115,7 @@ namespace DesktopPenguins
         void HideFlash(Photo ph)
         {
             if (ph.Flash != null) { ph.Flash.Close(); ph.Flash = null; }
+            if (ph.Cam != null) { ph.Cam.Close(); ph.Cam = null; }
             if (ph.FlashBmp != IntPtr.Zero) { Native.DeleteObject(ph.FlashBmp); ph.FlashBmp = IntPtr.Zero; }
         }
 
@@ -6420,30 +9131,50 @@ namespace DesktopPenguins
 
         // ---- family dinner
 
+        const float Seat = 32f;             // a fish each, elbow room at the table
+
         void StartDinner()
         {
             if (GroupBusy() || ticks < shooUntil) return;
             var crew = PickGroup(12);
             if (crew == null) return;
-            var cook = crew.Find(q => q.Name == "Waddles") ?? crew[0];
+            var cook = PickCook(crew);
             var diners = crew.FindAll(q => q != cook);
             if (diners.Count == 0) return;
             diners.Sort((a, b) => a.X.CompareTo(b.X));
-            var z = diners.Find(q => q.Me.Leader);
+            var z = diners.Find(IsHead);
             var pip = diners.Find(q => q.Me.Small);
             if (z != null && pip != null) { diners.Remove(z); diners.Insert(diners.IndexOf(pip) + 1, z); }   // Ziggy sits next to his little brother
             var wa = WorkAreaAt(cook.X);
-            float rowW = (diners.Count - 1) * 26f;
+            float rowW = (diners.Count - 1) * Seat;
             float left = Clamp(cook.X + 60, wa.Left + 110, wa.Right - rowW - 40);
+            left = TurfX(left + rowW / 2 - 35, rowW / 2 + 85, crew) - rowW / 2 + 35;
             var d = new Dinner { Crew = diners, Cook = cook, Timer = 450, PebbleNaps = rnd.Next(100) < 70 };
             d.BX = left - 40;                                                          // bucket between the cook and the table
             foreach (var q in crew) { q.Fish = 0; q.EatT = 0; q.Dozing = false; q.ThrowAnim = 0; q.Juggle = 0; }
             SendTo(cook, d, left - 70, 1, COOK);
-            for (int i = 0; i < diners.Count; i++) SendTo(diners[i], d, left + i * 26, -1, DINE);
+            for (int i = 0; i < diners.Count; i++) SendTo(diners[i], d, left + i * Seat, -1, DINE);
             Say(cook, BubbleArt.Bang, 60);                                             // "dinner's ready!"
             foreach (var q in diners) if (rnd.Next(2) == 0) Say(q, BubbleArt.Heart, 45);
             dinner = d;
             lastDinner = ticks;
+        }
+
+        // Each family takes turns at cooking: the mum figure, then the others who fancy it.
+        static readonly string[] FamilyCooks = { "Waddles", "Pebble", "Ziggy" }, FrostCooks = { "Juniper", "Mochi", "Bolt" };
+        Penguin PickCook(List<Penguin> crew)
+        {
+            var names = frostTurn ? FrostCooks : FamilyCooks;
+            int turn = frostTurn ? fCookTurn : cookTurn;
+            for (int k = 0; k < names.Length; k++)
+            {
+                int i = (turn + k) % names.Length;
+                var c = crew.Find(q => q.Name == names[i]);
+                if (c == null) continue;
+                if (frostTurn) fCookTurn = i + 1; else cookTurn = i + 1;
+                return c;
+            }
+            return crew.Find(IsMum) ?? crew[0];
         }
 
         void TossFish(Dinner d, Penguin from, Penguin to)
@@ -6540,7 +9271,19 @@ namespace DesktopPenguins
                     {
                         if (--c.ThrowAnim == 8 && d.Serve < d.Crew.Count) TossFish(d, c, d.Crew[d.Serve++]);
                     }
-                    else if (d.Serve < d.Crew.Count && d.T % 30 == 0) c.ThrowAnim = 16;
+                    else if (d.Serve < d.Crew.Count && c.Name == "Pebble" && d.T >= 90 && d.T < 220)
+                    {   // Pebble nods off at the stove...
+                        if (d.T == 90) { c.Dozing = true; Say(c, BubbleArt.Zzz, 70); }
+                        if (d.T == 160) { var q = d.Crew[rnd.Next(d.Crew.Count)]; Say(q, BubbleArt.Question, 45); }
+                        if (d.T == 219) { c.Dozing = false; Say(c, BubbleArt.Bang, 40); }       // ...oh! dinner!
+                    }
+                    else if (c.Name == "Mochi" && d.T < 150)
+                    {   // Mochi tastes it first. Just to check.
+                        if (d.T == 1) { c.Fish = 1; c.EatT = 0; Say(c, BubbleArt.Hearts, 50); }
+                        if (d.T == 100) { var q = d.Crew[rnd.Next(d.Crew.Count)]; Say(q, BubbleArt.Grr, 40); }
+                        if (d.T == 149) c.Fish = 0;
+                    }
+                    else if (d.Serve < d.Crew.Count && d.T % (c.Name == "Ziggy" || c.Name == "Bolt" ? 14 : c.Name == "Pebble" ? 45 : 30) == 0) c.ThrowAnim = 16;   // the sporty ones serve at top speed
                     if (d.Serve >= d.Crew.Count && c.ThrowAnim == 0 && d.Fish.Count == 0)
                     { c.Fish = 1; c.EatT = 0; d.Phase = 2; d.T = 0; }                         // and one for the cook
                     return;
@@ -6889,53 +9632,55 @@ namespace DesktopPenguins
         }
 
         // Ziggy wanders over to see how his little brother's doing.
-        void TryCheckPip()
+        bool TryCheckPip()
         {
             var z = Leader();
             var pip = Little();
-            if (z == null || pip == null || !Available(z) || !SameFloor(z, pip) || pip.Job != null || pip.Rider != null || pip.Base != null) return;
-            if (!(pip.State == WALK || pip.State == LOOK || pip.State == IDLE || pip.State == SLEEP)) return;
+            if (z == null || pip == null || !Available(z) || !SameFloor(z, pip) || pip.Job != null || pip.Rider != null || pip.Base != null) return false;
+            if (!(pip.State == WALK || pip.State == LOOK || pip.State == IDLE || pip.State == SLEEP)) return false;
             float dx = Math.Abs(z.X - pip.X);
-            if (dx < 200 || dx > 1000) return;                                  // close by already / too far to bother
+            if (dx < 200 || dx > 1000) return false;                                  // close by already / too far to bother
             int side = z.X < pip.X ? -1 : 1;
             SendTo(z, pip, pip.X + side * 16, -side, CHECKPIP);
             if (pip.State != SLEEP) Wait(pip, z, dx);
             Say(z, BubbleArt.Question, 45);                                      // where's Pip got to?
+            return true;
         }
 
         // Ziggy has his headphones on... Pip sneaks up on him.
-        void TrySneak()
+        bool TrySneak()
         {
             var z = Leader();
             var pip = Little();
-            if (z == null || pip == null || !Available(pip) || !SameFloor(z, pip) || z.Job != null || z.Rider != null || z.Base != null) return;
-            if (!(z.State == LISTEN || z.State == IDLE || z.State == LOOK)) return;
+            if (z == null || pip == null || !Available(pip) || !SameFloor(z, pip) || z.Job != null || z.Rider != null || z.Base != null) return false;
+            if (!(z.State == LISTEN || z.State == IDLE || z.State == LOOK || (z.State == WALK && z.OnFloor))) return false;   // he stops to put his headphones on
             float dx = Math.Abs(z.X - pip.X);
-            if (dx < 50 || dx > 450) return;
+            if (dx < 50 || dx > 450) return false;
             z.State = LISTEN; z.Tick = 0;
             z.Timer = Math.Max(z.Timer, Math.Min(700, (int)(dx / 0.8f) + 160));
             z.Dir = pip.X < z.X ? 1 : -1;                                        // looking the other way
             Say(z, BubbleArt.Phones, 50);
             pip.State = SNEAK; pip.Tick = 0; pip.Job = z; pip.Timer = 0; pip.Attn = 0;
+            return true;
         }
 
         // Ziggy calls the troops to attention and walks down the line.
-        void TryInspect()
+        bool TryInspect()
         {
             var z = Leader();
-            if (z == null || !Available(z)) return;
+            if (z == null || !Available(z)) return false;
             var troops = penguins.FindAll(q => q != z && IsCore(q) && Available(q) && SameFloor(q, z) && Math.Abs(q.X - z.X) < 700);
-            if (troops.Count < 3) return;
+            if (troops.Count < 3) return false;
             troops.Sort((a, b) => Math.Abs(a.X - z.X).CompareTo(Math.Abs(b.X - z.X)));
             var wa = WorkAreaAt(z.X);
             float len = 46 + 40 * troops.Count;
             int dir = z.Dir;
             if (z.X + dir * len > wa.Right - 30 || z.X + dir * len < wa.Left + 30) dir = -dir;
-            if (z.X + dir * len > wa.Right - 30 || z.X + dir * len < wa.Left + 30) return;   // no room for a line here
+            if (z.X + dir * len > wa.Right - 30 || z.X + dir * len < wa.Left + 30) return false;   // no room for a line here
             for (int i = 0; i < troops.Count; i++)
             {
                 int fy = FloorAt((int)(z.X + dir * (46 + 40 * i)));
-                if (fy == int.MinValue || Math.Abs(fy - (int)z.Y) > 1) return;
+                if (fy == int.MinValue || Math.Abs(fy - (int)z.Y) > 1) return false;
             }
             var ins = new Inspection { Chief = z, Dir = dir };
             for (int i = 0; i < troops.Count; i++)
@@ -6948,6 +9693,7 @@ namespace DesktopPenguins
             z.Job = ins; z.State = INSPECT; z.Tick = 0; z.Dir = dir; z.Attn = 0;
             Say(z, BubbleArt.Bang, 50);                                          // fall in!
             inspect = ins;
+            return true;
         }
 
         void UpdateInspect()
@@ -7335,19 +10081,19 @@ namespace DesktopPenguins
             var crew = PickGroup(12);
             if (crew == null) return;
             var order = PipInMiddle(crew);
-            var z = order.Find(q => q.Me.Leader);
-            var kind = order.Find(q => q.Name == "Waddles");
+            var z = order.Find(IsHead);
+            var kind = order.Find(IsMum);
             var pip = order.Find(q => q.Me.Small);
             if (z != null) { order.Remove(z); order.Add(z); }                           // Ziggy on the end, keeping watch
             if (kind != null && pip != null) { order.Remove(kind); order.Insert(order.IndexOf(pip) + 1, kind); }   // Waddles next to Pip
             var wa = WorkAreaAt(crew[0].X);
-            float half = (order.Count - 1) * 11f;
-            float c = Clamp(crew[0].X, wa.Left + half + 60, wa.Right - half - 60);
+            float half = (order.Count - 1) * 14f;
+            float c = TurfX(Clamp(crew[0].X, wa.Left + half + 60, wa.Right - half - 60), half + 20, crew);
             var bt = new Bedtime { Crew = order, Idle = idle, Start = ticks };
             for (int i = 0; i < order.Count; i++)
             {
                 var q = order[i];
-                float x = c - half + i * 22;
+                float x = c - half + i * 28;
                 int next = q == z ? BEDGUARD : (q == kind && pip != null) ? TUCK : BED;
                 int face = q == kind && pip != null ? (pip.X <= x ? -1 : 1) : (x <= c ? 1 : -1);
                 SendTo(q, bt, x, q == kind && pip != null ? -1 : face, next);
@@ -7402,7 +10148,12 @@ namespace DesktopPenguins
         // You're back at your computer after a while: everyone turns and waves.
         void WelcomeUser()
         {
-            if (bedtime != null) { EndBedtime(true); return; }                       // they wake up and wave after a yawn
+            if (bedtime != null || fBedtime != null)
+            {   // they wake up and wave after a yawn
+                EndBedtime(true);
+                FrostSide(delegate { EndBedtime(true); });
+                return;
+            }                       // they wake up and wave after a yawn
             if (GroupBusy()) return;
             int cx = Cursor.Position.X;
             foreach (var q in penguins)
@@ -7430,16 +10181,17 @@ namespace DesktopPenguins
         }
 
         // Ziggy shows Pip how to belly-slide. Pip copies... and faceplants. Ziggy helps it up.
-        void TrySlideLesson()
+        bool TrySlideLesson()
         {
             var big = penguins.Find(q => q.Me.Leader);
             var pip = Little();
-            if (big == null || pip == null || !Available(big) || !Available(pip)) return;
-            if (Math.Abs(big.Y - pip.Y) > 1 || Math.Abs(big.X - pip.X) > 150) return;
+            if (big == null || pip == null || !Available(big) || !Available(pip)) return false;
+            if (Math.Abs(big.Y - pip.Y) > 1 || Math.Abs(big.X - pip.X) > 150) return false;
             big.State = SLIDE; big.Tick = 0; big.SlideV = 6f;
             Say(big, BubbleArt.Note, 45);
             pip.State = LOOK; pip.Timer = 35; pip.Tick = 0; pip.Dir = big.X >= pip.X ? 1 : -1;
             pip.PendingSlide = true; pip.SlideDir = big.Dir; pip.SlideFail = true;
+            return true;
         }
 
         // Pip is asleep: Ziggy comes and stands guard beside it.
@@ -7479,18 +10231,19 @@ namespace DesktopPenguins
         }
 
         // Ziggy gives Pip a piggyback ride when they're close together.
-        void TryPiggyback()
+        bool TryPiggyback()
         {
             var big = penguins.Find(q => q.Me.Leader);
             var pip = Little();
-            if (big == null || pip == null || !Available(big) || !Available(pip) || big.Rider != null) return;
-            if (Math.Abs(big.Y - pip.Y) > 1 || Math.Abs(big.X - pip.X) > 160) return;
+            if (big == null || pip == null || !Available(big) || !Available(pip) || big.Rider != null) return false;
+            if (Math.Abs(big.Y - pip.Y) > 1 || Math.Abs(big.X - pip.X) > 160) return false;
             pip.State = HOPUP; pip.Tick = 0; pip.HopOnto = big;
             pip.HopFromX = pip.X; pip.HopFromY = pip.Y;
             pip.OnFloor = false; pip.Surf = IntPtr.Zero;
             pip.RideFor = 350 + rnd.Next(300);
             Say(pip, BubbleArt.Heart, 50);
             Say(big, BubbleArt.Note, 50);
+            return true;
         }
 
         // Someone fell flat: for Pip, the nearest free big sibling (Ziggy first) comes to help it up;
@@ -7517,13 +10270,13 @@ namespace DesktopPenguins
         void StartGroupHug()
         {
             if (GroupBusy() || ticks < shooUntil) return;
-            var center = penguins.Find(q => q.Name == "Waddles" && Recruitable(q)) ?? penguins.Find(Recruitable);
+            var center = penguins.Find(q => q.Name == (frostTurn ? "Juniper" : "Waddles") && Recruitable(q)) ?? penguins.Find(Recruitable);
             if (center != null) StartHug(center, true);
         }
 
         void StartHug(Penguin center, bool auto = false)
         {
-            if (IsFrost(center) && !Friendly()) return;      // the family only piles onto the neighbours once they're friends
+            if (IsFrost(center) && !Friendly() && !frostTurn) return;      // the family only piles onto the neighbours once they're friends
             foreach (var q in penguins)   // the jealous one is welcome too
                 if (q.Job == center && (q.State == JEALOUS || (q.State == GOTO && q.NextState == JEALOUS))) { q.Job = null; q.State = WALK; q.Tick = 0; }
             var group = PickGroup(8, center, true);
@@ -7532,14 +10285,14 @@ namespace DesktopPenguins
             h.Crew.Sort((a, b) => (Friends(b, center) ? 1 : 0).CompareTo(Friends(a, center) ? 1 : 0));   // friends cuddle closest
             center.Job = h;
             float cx = center.X;
-            if (auto) { var wa = WorkAreaAt(center.X); cx = Clamp(center.X, wa.Left + 120, wa.Right - 120); }   // room on both sides
+            if (auto) { var wa = WorkAreaAt(center.X); cx = TurfX(Clamp(center.X, wa.Left + 120, wa.Right - 120), group.Count * 13 + 30, group); }   // room on both sides
             int slot = 0;
             foreach (var p in h.Crew)
             {   // huddle in close on both sides, facing the middle
                 slot++;
                 int side = slot % 2 == 1 ? -1 : 1, rank = (slot + 1) / 2;
                 p.HugNap = false; p.Wobbly = false;
-                SendTo(p, h, cx + side * (20 + (rank - 1) * 17), -side, HUG);
+                SendTo(p, h, cx + side * (25 + (rank - 1) * 24), -side, HUG);
                 Say(p, BubbleArt.Heart, 50);
             }
             if (auto)
@@ -7659,7 +10412,7 @@ namespace DesktopPenguins
         void StartParade()
         {
             if (GroupBusy() || ticks < shooUntil) return;
-            var lead = penguins.Find(q => q.Me.Leader && q.State != HELD && q.State != OFF);
+            var lead = penguins.Find(q => IsHead(q) && IsFrost(q) == frostTurn && q.State != HELD && q.State != OFF);
             if (lead == null) return;
             var group = PickGroup(12, lead);
             if (group == null) return;
@@ -7784,7 +10537,7 @@ namespace DesktopPenguins
             var crew = PickGroup(6);
             if (crew == null) return;
             var wa = WorkAreaAt(crew[0].X);
-            float site = Math.Max(wa.Left + 100, Math.Min(wa.Right - 100, crew[0].X));
+            float site = TurfX(Math.Max(wa.Left + 100, Math.Min(wa.Right - 100, crew[0].X)), 80, crew);
             var s = new Snowman { X = site, Crew = crew };
             s.Win = new SpriteWindow(SnowArt.W, SnowArt.H);
             s.Win.MouseDown += delegate(object o, MouseEventArgs e)
@@ -7890,7 +10643,7 @@ namespace DesktopPenguins
             var group = PickGroup(8);
             if (group == null) return;
             var wa = WorkAreaAt(group[0].X);
-            float c = Math.Max(wa.Left + 160, Math.Min(wa.Right - 160, group[0].X));
+            float c = TurfX(Math.Max(wa.Left + 160, Math.Min(wa.Right - 160, group[0].X)), 160, group);
             var t = new Tug { C = c, C0 = c, Timer = 900 };
             SplitTeams(group, t.Left, t.Right);                                  // friends together, rivals face off
             foreach (var team in new[] { t.Left, t.Right })
@@ -8130,7 +10883,7 @@ namespace DesktopPenguins
         void SetHidden(bool hide)
         {
             hiddenFs = hide;
-            if (hide) { EndFight(null); EndTowers(); EndParty(); EndHug(); EndRace(null); ClearStrays(); EndGoodGame(); EndHuddle(); EndPhoto(); EndBedtime(false); EndDinner(); EndMovie(); movieCool = 0; EndInspect(); ClearFloaties(); }   // pause = game over
+            if (hide) { EndFight(null); EndTowers(); EndParty(); EndHug(); EndRace(null); ClearStrays(); EndGoodGame(); EndHuddle(); EndPhoto(); EndBedtime(false); EndDinner(); EndMovie(); FrostSide(delegate { EndHug(); EndHuddle(); EndPhoto(); EndBedtime(false); EndDinner(); EndParade(false); }); movieCool = 0; EndInspect(); EndGigs(); ClearFloaties(); }   // pause = game over
             int cmd = hide ? 0 /*SW_HIDE*/ : 4 /*SW_SHOWNOACTIVATE*/;
             foreach (var p in penguins)
             {
@@ -8152,6 +10905,12 @@ namespace DesktopPenguins
                 if (hide) CloseHole(p);
             }
             if (snow != null) { Native.ShowWindow(snow.Win.Handle, cmd); snow.LastKey = -1; }
+            foreach (var pr in props) Native.ShowWindow(pr.Win.Handle, cmd);
+            foreach (var m in meetings)
+            {
+                if (m.BuildWin != null) { Native.ShowWindow(m.BuildWin.Handle, cmd); m.BuildShown = -1; }
+                if (m.Blanket != null) Native.ShowWindow(m.Blanket.Handle, cmd);
+            }
             if (tug != null && tug.Rope != null) Native.ShowWindow(tug.Rope.Handle, cmd);
         }
 
@@ -8192,6 +10951,15 @@ namespace DesktopPenguins
             UpdateStrays();
             UpdateGoodGame();
             UpdateHuddle();
+            UpdateGigs();
+            UpdateProps();
+            if (TwinOn()) FrostSide(delegate { UpdateHuddle(); UpdatePhoto(); UpdateBedtime(); UpdateDinner(); UpdateHug(); UpdateParade(); });
+            {   // the family's having family time: so are the Frostbites, over on their side
+                bool tw = TwinOn();
+                if (wasTwin && !tw) twinCool = ticks + 300;
+                wasTwin = tw;
+                if (frostOn && !tw && ticks % 50 == 25 && ticks >= twinCool && ticks >= shooUntil) TryTwin();
+            }
             UpdateMeetings();
             UpdatePhoto();
             UpdateBedtime();
@@ -8199,38 +10967,63 @@ namespace DesktopPenguins
             UpdateMovie();
             UpdateInspect();
             CheckBumps();
+            if (ticks % 15 == 7) PersonalSpace();
+
+            // A group activity is due (the free time's up): for up to ~30 s nobody starts anything new of their own,
+            // so it can actually get going instead of losing out to the little moments and get-togethers every time.
+            bool due = !GroupBusy() && !music && inspect == null && ticks - lastBusy >= FreeTime;
+            if (!due) dueSince = ticks;
+            bool hold = (due && ticks - dueSince < 1000) || forceTry != null;
+            if (ticks % 3 == 0) ForceStep();
+            if (hold) wantCheckPip = wantSneak = wantInspect = wantPiggy = wantLesson = 0;
 
             // now and then, Ziggy gives Pip a piggyback ride
-            if (!GroupBusy() && ticks % 200 == 50 && rnd.Next(6) == 0) TryPiggyback();
+            if (!GroupBusy() && !hold && ticks % 200 == 50 && rnd.Next(6) == 0) wantPiggy = ticks + 330;
             // and now and then, a rival lobs a snowball out of nowhere
-            if (!GroupBusy() && ticks % 200 == 150 && rnd.Next(16) == 0) TryAmbush();
+            if (!GroupBusy() && !hold && ticks % 200 == 150 && rnd.Next(16) == 0) TryAmbush();
             // the brothers
-            if (!GroupBusy() && !music && ticks % 200 == 75 && rnd.Next(30) == 0) TryPipParade();
-            if (!GroupBusy() && ticks % 200 == 125 && rnd.Next(9) == 0) TrySlideLesson();
+            if (!GroupBusy() && !hold && !music && ticks % 200 == 75 && rnd.Next(30) == 0) TryPipParade();
+            if (!GroupBusy() && !hold && ticks % 200 == 125 && rnd.Next(9) == 0) wantLesson = ticks + 330;
             if (ticks % 30 == 15) TryGuard();
+            if (ticks % 5 == 2 && !GroupBusy() && ticks >= shooUntil)
+            {
+                if (ticks < wantPiggy && TryPiggyback()) wantPiggy = 0;
+                if (ticks < wantLesson && TrySlideLesson()) wantLesson = 0;
+            }
 
             // little moments of their own
-            if (!GroupBusy() && inspect == null && ticks >= shooUntil)
+            if (!GroupBusy() && inspect == null && ticks >= shooUntil && !hold)
             {
-                if (ticks % 200 == 25 && rnd.Next(8) == 0) TryCheckPip();
-                if (ticks % 200 == 40 && rnd.Next(12) == 0) TryInspect();
+                if (ticks % 200 == 25 && rnd.Next(8) == 0) wantCheckPip = ticks + 330;
+                if (ticks % 200 == 40 && rnd.Next(20) == 0) wantInspect = ticks + 330;
                 if (ticks % 200 == 100 && rnd.Next(9) == 0) TryScarf();
                 if (ticks % 200 == 110 && rnd.Next(6) == 0) TryFixSnowman();
-                if (ticks % 200 == 140 && rnd.Next(7) == 0) TrySneak();
+                if (ticks % 200 == 140 && rnd.Next(7) == 0) wantSneak = ticks + 330;
                 if (ticks % 200 == 160 && rnd.Next(10) == 0) TryRounds();
                 if (ticks % 200 == 60 && rnd.Next(7) == 0) TryFishing();
+                if (ticks % 5 == 3)
+                {
+                    if (ticks < wantCheckPip && TryCheckPip()) wantCheckPip = 0;
+                    if (ticks < wantSneak && TrySneak()) wantSneak = 0;
+                    if (ticks < wantInspect && TryInspect()) wantInspect = 0;
+                }
             }
             if (ticks % 30 == 5) ScarfBack();
             // the neighbours: get-togethers in the middle; the leaders keep the feud simmering
-            if (frostOn && !GroupBusy() && inspect == null && ticks >= shooUntil && ticks % 200 == 180
+            if (frostOn && !GroupBusy() && !hold && inspect == null && ticks >= shooUntil && ticks % 200 == 180
                 && meetings.Count < 2 && rnd.Next(3) == 0) TryMeeting();
             if (frostOn && ticks % 1200 == 600 && feud < 55) Nudge(1);
             if (judgeAt > 0 && ticks >= judgeAt) { judgeAt = 0; if (frostOn && !StartJudging() && snow != null && snow.Stage == 4 && !snow.Melting) judgeAt = ticks + 300; }   // busy: try again later
             if (ticks % 900 == 450) { SaveFeud(); SaveRomance(); }
 
             // you've been away a while: huddle up; away longer: bedtime. Late at night: bedtime too.
-            if (!GroupBusy() && ticks % 200 == 175 && idleMs > 60000 && idleMs < 300000 && rnd.Next(4) == 0) StartHuddle();
-            if (ticks % 100 == 0 && !GroupBusy())
+            if (!GroupBusy() && ticks % 200 == 175 && idleMs > 60000 && idleMs < 300000 && ticks - lastIdleHuddle > 6000 && forceTry == null
+                && activityBag.Contains(4) && rnd.Next(4) == 0)
+            {   // it's quiet: the huddle takes its turn early (only if it hasn't had one this round)
+                StartHuddle();
+                if (huddle != null) { lastIdleHuddle = ticks; activityBag.Remove(4); lastActivity = 4; }
+            }
+            if (ticks % 100 == 0 && !GroupBusy() && forceTry == null)
             {
                 if (idleMs > 300000 && !idleBedDone) { idleBedDone = true; StartBedtime(true); }
                 int hour = DateTime.Now.Hour;
@@ -8250,11 +11043,11 @@ namespace DesktopPenguins
             // last one (so there's time to see them being themselves), and never on top of a personal
             // moment. They come out of a shuffled bag, so every activity gets a turn before any comes round again.
             if (GroupBusy() || music || inspect != null) lastBusy = ticks;
-            if (!GroupBusy() && !music && ticks - lastBusy >= FreeTime && ticks % 200 == 0 && rnd.Next(5) == 0 && !PersonalMoment())
+            if (due && forceTry == null && ticks % 100 == 0 && rnd.Next(3) == 0 && (!hold || !PersonalMoment()) && meetings.Count == 0)   // waited 30 s: go ahead (the busy ones just don't join)
             {
                 if (activityBag.Count == 0)
                 {
-                    for (int i = 0; i < 10; i++) activityBag.Add(i);
+                    for (int i = 0; i < GigFirst + GigCount; i++) activityBag.Add(i);   // the ten together + everyone's own
                     for (int i = activityBag.Count - 1; i > 0; i--) { int j = rnd.Next(i + 1); int tmp = activityBag[i]; activityBag[i] = activityBag[j]; activityBag[j] = tmp; }
                     if (activityBag[activityBag.Count - 1] == lastActivity) { activityBag.Reverse(); }   // never the same one twice in a row
                 }
@@ -8278,8 +11071,10 @@ namespace DesktopPenguins
                     case 5: StartPhoto(); break;
                     case 6: StartDinner(); break;
                     case 9: StartGroupHug(); break;
+                    case 10: case 11: case 12: case 13: case 14: case 15: StartGig(pick); break;
                     default: StartParty(); break;
                 }
+                if (!GroupBusy()) activityBag.Insert(0, pick);   // couldn't get going (not enough free penguins?): try again later in the round
             }
 
             bool raise = ticks % 60 == 0;
@@ -8306,6 +11101,9 @@ namespace DesktopPenguins
                     if (p.TagWin != null) Native.SetWindowPos(p.TagWin.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0013);
                 }
             }
+            if (raise)
+                foreach (var g in gigs)
+                    foreach (var w in g.Piles.Values) Native.SetWindowPos(w.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0013);   // in front of whoever's hiding
         }
     }
 
@@ -8360,6 +11158,13 @@ namespace DesktopPenguins
                         g.DrawImage(h, outfitFrames.Length * cw + 320 + k * 110, oy + 40, SnowArt.HoleW * Z, SnowArt.HoleH * Z);
                 using (var bl = SnowArt.RenderBlanket())
                     g.DrawImage(bl, outfitFrames.Length * cw + 40, oy + 120, SnowArt.BlanketW * Z, SnowArt.BlanketH * Z);
+                for (int k = 0; k < SnowArt.Builds; k++)                         // Wobble's little builds, stage by stage
+                    for (int i = 0; i < SnowArt.BuildStages; i++)
+                        using (var b = SnowArt.RenderBuild(k, i))
+                            g.DrawImage(b, outfitFrames.Length * cw + 40 + i * 100, oy + 180 + k * 100, SnowArt.BuildW * Z, SnowArt.BuildH * Z);
+                for (int i = 0; i < SnowArt.PileStages; i++)
+                    using (var b = SnowArt.RenderPile(i))
+                        g.DrawImage(b, outfitFrames.Length * cw + 40 + i * 110, oy + 500, SnowArt.PileW * Z, SnowArt.PileH * Z);
                 sheet.Save(path, ImageFormat.Png);
             }
         }
