@@ -245,8 +245,9 @@ namespace DesktopPenguins
                          FishA = 84, FishB = 85, FishTug = 86, FishSleep = 87, FishCatch = 88,
                          HugRunA = 89, HugRunB = 90, HugA = 91, HugB = 92, HugSqueeze = 93, HugSleep = 94,
                          ShiverA = 95, ShiverB = 96, SnugA = 97, SnugM = 98, SnugB = 99,
-                         KnitA = 100, KnitB = 101, DrawA = 102, DrawB = 103;
-        public const int Frames = 104;
+                         KnitA = 100, KnitB = 101, DrawA = 102, DrawB = 103,
+                         FlagA = 104, FlagB = 105, FlagStand = 106;   // flipper up, a flag held high (like the umbrella)
+        public const int Frames = 107;
         public const float HoleX = 160;               // where the fishing line meets the ice (penguin-box units)
 
         // Accessories (one sprite set each): 0 = none.
@@ -295,6 +296,9 @@ namespace DesktopPenguins
                         case WalkA:   At(g); Penguin(g, 8, 20, -4, -5, 3, 0, false); break;
                         case WalkB:   At(g); Penguin(g, 20, 8, 3, 0, -4, -5, false); break;
                         case Stand:   At(g); Penguin(g, 12, 12, 0, 0, 0, 0, false); break;
+                        case FlagA:   At(g); Penguin(g, 8, 176, -4, -5, 3, 0, false); break;
+                        case FlagB:   At(g); Penguin(g, 20, 176, 3, 0, -4, -5, false); break;
+                        case FlagStand: At(g); Penguin(g, 12, 176, 0, 0, 0, 0, false); break;
                         case ArmsUp:  At(g); Penguin(g, 150, 150, -4, -3, 4, -3, false); break;
                         case FlyA:    At(g); Penguin(g, 100, 100, -2, -2, 2, -2, false); break;
                         case FlyB:    At(g); Penguin(g, 65, 65, -2, -2, 2, -2, false); break;
@@ -3256,6 +3260,7 @@ namespace DesktopPenguins
         public IntPtr[] R, L;                 // frames (L: facing left; null if it looks the same both ways)
         public int W, H;
         public Penguin Owner;                 // held: follows its owner
+        public bool Raised;                   //   ...held up high in the front flipper (a flag)
         public float Dx, Dy;                  //   ...this far in front / up from the feet
         public float[] DxF, DyF;              //   ...or per frame
         public float X; public int Floor;     // standing: bottom centre
@@ -6076,8 +6081,8 @@ namespace DesktopPenguins
                     p.Dir = gx > 0 ? 1 : -1;
                     Move(p, Math.Min(p.Speed + (p.NextState == HUG ? 2.2f : 0.6f), Math.Abs(gx)));   // hurrying to a hug
                     if (p.State == GOTO && --p.Timer <= 0)
-                    {   // couldn't get there: the core five fly the rest of the way, others give up
-                        if (IsCore(p)) Summon(p);
+                    {   // couldn't get there: both families fly the rest of the way, others give up
+                        if (IsCore(p) || IsFrost(p)) Summon(p);
                         else { p.Job = null; p.State = WALK; }
                     }
                     return;
@@ -7077,7 +7082,7 @@ namespace DesktopPenguins
         bool phaseLive;
         int jointForce;                           // 1: the neighbours come along; -1: each family on its own; 0: the feud decides
         PairEv pending, lastPair; int pendingUntil;
-        readonly object pairJob = new object();   // brought over for a pair event
+        static readonly object pairJob = new object();   // brought over for a pair event
         const int PairWindow = 1650, PairMax = 2, RestTicks = 600;
         static readonly string[] PhaseNames = { "pair time", "a family event", "pair time", "both families together" };
         static readonly int[] FamKinds = { 0, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 30 };
@@ -7708,7 +7713,10 @@ namespace DesktopPenguins
         }
 
         // A core penguin can be called away from anything except being held or shooed.
-        bool Recruitable(Penguin p) { return (frostTurn ? IsFrost(p) : IsCore(p)) && p.State != HELD && p.State != OFF && (p.Job == null || p.Job is Penguin || p.Job is Inspection); }   // errands (helping, guarding...) give way to activities
+        bool Recruitable(Penguin p) { return (frostTurn ? IsFrost(p) : IsCore(p)) && p.State != HELD && p.State != OFF && (Interruptible(p.Job) || p.Job is Inspection); }   // errands (helping, guarding...) give way to activities
+        // what a penguin can be called away from for something bigger: an errand, being fetched for a pair event, or a pair scene
+        // (the scene ends itself once one of its pair has gone). Not the truce picnic.
+        static bool Interruptible(object job) { return job == null || job is Penguin || job == pairJob || (job is Meeting && ((Meeting)job).Kind != Picnic); }
 
         // The group for an activity: all of the core five, wherever they are, plus free extras
         // standing nearby on the same floor, up to `max`. group[0] is the one in charge.
@@ -7761,7 +7769,7 @@ namespace DesktopPenguins
             p.TargetX = x; p.FaceDir = face; p.NextState = then;
             int fy = FloorAt((int)x);
             bool walk = p.OnFloor && StandsOnSurface(p) && p.State != CLIMB && fy != int.MinValue && Math.Abs(fy - (int)p.Y) <= 1;
-            if (walk) { p.State = GOTO; p.Timer = IsCore(p) ? 300 : 900; }
+            if (walk) { p.State = GOTO; p.Timer = IsCore(p) || IsFrost(p) ? 160 : 900; }   // family running late fly the rest of the way after ~5 s
             else Summon(p);
         }
 
@@ -7795,9 +7803,9 @@ namespace DesktopPenguins
         {
             if (GroupBusy() || ticks < shooUntil) return;
             List<Penguin> fam, fro;
-            if (CanVersus() && (asked || rnd.Next(4) != 0) && PickVersus(5, out fam, out fro))
+            if (CanVersus() && (asked || rnd.Next(4) != 0) && PickVersus(6, out fam, out fro))
             {   // each family throws from its own side
-                float vc = MiddleSpot(270);
+                float vc = MiddleSpot(310);
                 var vf = new Fight { Timer = 900, Versus = true };
                 vf.Left.AddRange(fam); vf.Right.AddRange(fro);
                 foreach (var team in new[] { vf.Left, vf.Right })
@@ -7920,7 +7928,7 @@ namespace DesktopPenguins
         {
             if (GroupBusy() || ticks < shooUntil) return;
             List<Penguin> fam, fro;
-            if (CanVersus() && (asked || rnd.Next(4) != 0) && PickVersus(4, out fam, out fro) && fam.Count >= 3 && fro.Count >= 3)
+            if (CanVersus() && (asked || rnd.Next(4) != 0) && PickVersus(6, out fam, out fro) && fam.Count >= 3 && fro.Count >= 3)
             {   // a tower race: who stacks up first?
                 var mine = TowerOf(fam, SpotX(0), 1); var theirs = TowerOf(fro, SpotX(2), -1);
                 mine.Rival = theirs; theirs.Rival = mine;
@@ -9052,7 +9060,7 @@ namespace DesktopPenguins
 
         static bool JoinableFrost(Penguin q)
         {
-            return IsFrost(q) && q.State != HELD && q.State != OFF && (q.Job == null || q.Job is Penguin);
+            return IsFrost(q) && q.State != HELD && q.State != OFF && Interruptible(q.Job);
         }
 
         // Getting on: the neighbours are welcome at hugs, huddles and photos.
@@ -9598,6 +9606,19 @@ namespace DesktopPenguins
             return t;
         }
 
+        // A flag held up high in the front flipper, the pole through the flipper tip (as with the umbrella).
+        Thing HoldFlag(Penguin o, IntPtr[][] art, Func<bool> alive)
+        {
+            return HoldFlag(o, art, PropArt.FlagW, PropArt.FlagH, 33, 12, alive);
+        }
+        Thing HoldFlag(Penguin o, IntPtr[][] art, int w, int h, int poleEnd, int flap, Func<bool> alive)
+        {   // the pole is at x = 3 in the art; its bottom end sits just under the raised flipper tip
+            float k = o.Me.Small ? Art.SmallScale : 1f;
+            var t = Hold(o, art, w, h, w / 2f - 3 + 8.4f * k, 29 * k + poleEnd - h / 2f, delegate { return (ticks / flap) % 2; }, alive);
+            t.Raised = true;
+            return t;
+        }
+
         // Something standing on the floor, its bottom centre at x.
         Thing Place(IntPtr[][] art, int w, int h, float x, int floor, Func<int> frame, Func<bool> alive, bool front = false, bool left = false, int fade = 30)
         {
@@ -9662,7 +9683,7 @@ namespace DesktopPenguins
             if (pr.Kid)
                 t = Hold(ld, aDrum, PropArt.DrumW, PropArt.DrumH, 6, 9, delegate { return (ticks / 8) % 2; }, delegate { return ld.Job == pr; });
             else
-                t = Hold(ld, IsFrost(ld) ? aFlagFro : aFlagFam, PropArt.FlagW, PropArt.FlagH, 4, 26, delegate { return (ticks / 12) % 2; }, delegate { return ld.Job == pr; });
+                t = HoldFlag(ld, IsFrost(ld) ? aFlagFro : aFlagFam, delegate { return ld.Job == pr; });
             t.Tag = pr;
         }
 
@@ -9670,8 +9691,8 @@ namespace DesktopPenguins
         void PeaceFlag(Penguin p)
         {
             if (p == null) return;
-            Hold(p, aPeace, PropArt.PeaceW, PropArt.PeaceH, 6, 25, delegate { return (ticks / 10) % 2; },
-                 delegate { return p.State == SHAKEHANDS || p.State == MAKEUP || (p.State == GOTO && p.NextState == MAKEUP) || (p.State == SUMMON && p.NextState == MAKEUP); });
+            HoldFlag(p, aPeace, PropArt.PeaceW, PropArt.PeaceH, 21, 10,
+                 delegate { return (p.State == SHAKEHANDS && p.Tick < 30) || p.State == MAKEUP || (p.State == GOTO && p.NextState == MAKEUP) || (p.State == SUMMON && p.NextState == MAKEUP); });
         }
 
 
@@ -9701,13 +9722,13 @@ namespace DesktopPenguins
             int k = kind - GigFirst;
             Penguin doodle = null;
             if (k == 12) { doodle = fro.Find(q => q.Name == "Doodle"); if (doodle != null) fro.Remove(doodle); }   // the judge
-            int per = k == 14 || k == 16 ? 4 : 3;
+            int per = 6;                                  // everyone joins in (nobody left standing about)
             if (k == 14) { Trim(fam, per, "Wobble"); Trim(fro, per); }
             else if (k == 15) { Trim(fam, per, "Pebble"); Trim(fro, per, "Mochi"); }
             else { Trim(fam, per); Trim(fro, per); }
             if (fam.Count < 2 || fro.Count < 2) return false;
             var g = new Gig { Kind = kind, Host = fam[0], Fam = fam, Fro = fro, Act = doodle };
-            float half = k == 13 ? 260 : k == 14 ? 200 : k == 16 ? 180 : 160;
+            float half = k == 13 ? 260 : k == 14 ? 260 : k == 15 ? 290 : k == 16 ? 220 : 190;
             float c = MiddleSpot(half + 30);
             g.Center = c;
             for (int s = 0; s < 2; s++)
@@ -9720,7 +9741,7 @@ namespace DesktopPenguins
                     switch (k)
                     {
                         case 12:   // the build-off: round their own snowman
-                            g.Spot[s] = c + d * 80;
+                            g.Spot[s] = c + d * 100;
                             GigSpot(g, q, g.Spot[s] + (i % 2 == 0 ? -1 : 1) * (26 + 22 * (i / 2)), i % 2 == 0 ? 1 : -1);
                             break;
                         case 13:   // the relay: spaced out along their half, all facing the middle
@@ -9905,8 +9926,10 @@ namespace DesktopPenguins
             }
             for (int s = 0; s < 2; s++)
             {
-                int st = t < 20 ? -1 : t < 320 ? Math.Min(SnowArt.FortStages - 1, (t - 20) / 60)
-                       : Math.Max(0, (SnowArt.FortStages - 1) - g.Hits[s] * SnowArt.FortStages / Math.Max(1, g.Max[s]));
+                const int full = SnowArt.FortStages - 2;     // 3: the finished wall (4 is what's left after it falls down)
+                int st = t < 20 ? -1 : t < 320 ? Math.Min(full, (t - 20) / 70)
+                       : g.Hits[s] >= g.Max[s] ? full + 1                                                   // down it comes
+                       : Math.Max(0, full - g.Hits[s] * (full + 1) / Math.Max(1, g.Max[s]));               // knocked down a row at a time
                 if (st != g.StageOf[s])
                 {
                     g.StageOf[s] = st;
@@ -9963,7 +9986,8 @@ namespace DesktopPenguins
         void PeaceFlagFor(Penguin p, Gig g)
         {
             if (p == null) return;
-            Hold(p, aPeace, PropArt.PeaceW, PropArt.PeaceH, 6, 25, delegate { return (ticks / 10) % 2; }, delegate { return gigs.Contains(g); });
+            SetPose(p, 1);
+            HoldFlag(p, aPeace, PropArt.PeaceW, PropArt.PeaceH, 21, 10, delegate { return gigs.Contains(g); });
         }
 
         // ---- the fishing contest: biggest catch wins. Pebble and Mochi both cheat, and both get caught.
@@ -10028,6 +10052,16 @@ namespace DesktopPenguins
                         if (mum != null) Say(mum, BubbleArt.Grr, 50);
                     }
             }
+            if (t > 828 && t < 896)
+            {   // the weigh-in: everyone has a good look at everyone else's fish
+                for (int i = 0; i < g.Crew.Count; i++)
+                {
+                    var q = g.Crew[i];
+                    if ((t + i * 7) % 22 == 0) q.FaceDir = -q.FaceDir;
+                    if ((t + i * 13) % 61 == 0 && rnd.Next(2) == 0) Say(q, rnd.Next(3) == 0 ? BubbleArt.Grr : BubbleArt.Question, 30);
+                }
+            }
+            if (t == 896) foreach (var q in g.Crew) q.FaceDir = IsFrost(q) ? -1 : 1;     // back to their own hole for the result
             if (t == 900)
             {
                 Penguin best = null;
@@ -10060,7 +10094,7 @@ namespace DesktopPenguins
                 if (team.Count > 1)
                 {
                     var fb = team[1];
-                    Hold(fb, fro ? aFlagFro : aFlagFam, PropArt.FlagW, PropArt.FlagH, 4, 26, delegate { return (ticks / 12) % 2; }, delegate { return gigs.Contains(g) && g.T < 1500; });
+                    HoldFlag(fb, fro ? aFlagFro : aFlagFam, delegate { return gigs.Contains(g) && g.T < 1500; });
                 }
                 foreach (var q in g.Crew)
                     if (IsFrost(q) != fro) { SetPose(q, 14); q.FaceDir = -dir; }
@@ -10432,11 +10466,11 @@ namespace DesktopPenguins
                         Place(aRamp, PropArt.RampW, PropArt.RampH, g.EaselX, g.Floor, null, delegate { return gigs.Contains(g); }, false, d < 0);
                     }
                     if (t == 30) foreach (var q in g.Crew) if (q != host) { SetPose(q, 1); q.HopV = -2.6f; }
-                    if (t == 70) { Go(g, d, 3.2f, 9); g.Step = 1; }
+                    if (t == 70) { foreach (var q in g.Crew) g.Seat[q] = q.X; Go(g, d, 3.2f, 9); PastRamp(g, d); g.Step = 1; }   // (remember the start line)
                     break;
                 case 1:
                     if (t % 12 == 0) Flakes(host.X - d * 8, host.Y - 4, 1);
-                    if (AllThere(g))
+                    if (AllThere(g) && AllLanded(g))
                     {
                         foreach (var q in g.Crew) { SetPose(q, 1); if (q != wob) q.HopV = -3f; }
                         Say(host, BubbleArt.Star, 50);
@@ -10452,17 +10486,17 @@ namespace DesktopPenguins
                     if (wob != null && t - g.Mark == 60) SetPose(wob, 13);
                     if (t - g.Mark == 70) foreach (var q in g.Crew) if (q != wob && rnd.Next(2) == 0) Say(q, rnd.Next(2) == 0 ? BubbleArt.Heart : BubbleArt.Bang, 40);
                     if (wob != null && t - g.Mark == 130) { SetPose(wob, 1); wob.HatAskew = false; Say(wob, BubbleArt.Heart, 40); }
-                    if (t - g.Mark == 160) { Go(g, -d, 1.3f, 0); g.Step = 3; }                              // walk back for another go
+                    if (t - g.Mark == 160) { Go(g, -d, 1.3f, 0); foreach (var q in g.Crew) { float x0; if (g.Seat.TryGetValue(q, out x0)) q.TargetX = x0; } g.Step = 3; }                              // walk back for another go
                     break;
                 case 3:
                     if (AllThere(g)) { foreach (var q in g.Crew) q.FaceDir = d; Say(host, BubbleArt.Bang, 45); g.Step = 4; g.Mark = t; }
                     break;
                 case 4:
-                    if (t - g.Mark == 40) { Go(g, d, 3.4f, 9); g.Step = 5; }
+                    if (t - g.Mark == 40) { Go(g, d, 3.4f, 9); PastRamp(g, d); g.Step = 5; }
                     break;
                 case 5:
                     if (t % 12 == 0) Flakes(host.X - d * 8, host.Y - 4, 1);
-                    if (AllThere(g))
+                    if (AllThere(g) && AllLanded(g))
                     {
                         foreach (var q in g.Crew) { SetPose(q, 1); q.HopV = -3.2f; Say(q, BubbleArt.Heart, 45); }
                         Say(host, BubbleArt.Star, 60);
@@ -10477,6 +10511,19 @@ namespace DesktopPenguins
                 foreach (var q in g.Crew)
                     if (q.Pose == 9 && q.GigStep != g.Step && (q.X - g.EaselX) * d > -4 && (q.X - g.EaselX) * d < 14) { q.GigStep = g.Step; q.HopV = -6.5f; }   // up the ramp... and AWAY
             if (t > 2400) EndGig(g);          // stuck somewhere: that'll do
+        }
+
+        bool AllLanded(Gig g) { return g.Crew.TrueForAll(q => q.HopV == 0 && q.HopOff == -q.GigLift); }
+
+        // The slide train keeps going until even the last one in the line has landed well past the ramp.
+        void PastRamp(Gig g, int d)
+        {
+            float need = 0;
+            foreach (var q in g.Crew) need = Math.Max(need, 180 - (q.TargetX - g.EaselX) * d);
+            if (need <= 0) return;
+            var wa = WorkAreaAt(g.Center);
+            foreach (var q in g.Crew) need = Math.Min(need, d > 0 ? wa.Right - 30 - q.TargetX : q.TargetX - (wa.Left + 30));
+            if (need > 0) foreach (var q in g.Crew) q.TargetX += d * need;
         }
 
         void Go(Gig g, int d, float v, int pose)
@@ -12834,7 +12881,7 @@ namespace DesktopPenguins
         {
             if (GroupBusy() || ticks < shooUntil) return;
             List<Penguin> fam, fro;
-            if (CanVersus() && (asked || rnd.Next(4) != 0) && PickVersus(5, out fam, out fro))
+            if (CanVersus() && (asked || rnd.Next(4) != 0) && PickVersus(6, out fam, out fro))
             {   // the family on the left end of the rope, the Frostbites on the right; the leaders glare across the middle
                 float vc = MiddleSpot(190);
                 var vt = new Tug { C = vc, C0 = vc, Timer = 900, Versus = true };
@@ -13268,6 +13315,8 @@ namespace DesktopPenguins
             {
                 int dir;
                 int f = FrameFor(p, out dir);
+                if ((f == Art.WalkA || f == Art.WalkB || f == Art.Stand) && things.Exists(t => t.Raised && t.Owner == p && t.Fade < 0))
+                    f = f == Art.WalkA ? Art.FlagA : f == Art.WalkB ? Art.FlagB : Art.FlagStand;
                 int d = dir > 0 ? 0 : 1;
                 int x = (int)p.X - W / 2, y = (int)(p.Y + p.HopOff) - H;
                 if (p.State == OFF) { x = -32000; y = -32000; }
