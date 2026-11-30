@@ -2035,7 +2035,8 @@ namespace DesktopPenguins
                          YarnW = 9, YarnH = 9, BellW = 14, BellH = 7, Table3W = 36, Table3H = 15, StoolW = 16, StoolH = 10,
                          RibbonW = 16, RibbonH = 36, TeaW = 26, TeaH = 17, CardW = 14, CardH = 17, ToolW = 18, ToolH = 12,
                          PeaceW = 16, PeaceH = 22, FireW = 30, FireH = 24, FlagW = 20, FlagH = 34, DrumW = 18, DrumH = 15,
-                         QuiltH = 20;
+                         QuiltH = 20, CabinW = 90, CabinH = 70, MailW = 14, MailH = 26, MatW = 22, MatH = 5, FenceW = 40, FenceH = 16,
+                         FlowerW = 24, FlowerH = 13, PineW = 22, PineH = 36, LampW = 16, LampH = 32, BankH = 9;
 
         public static Bitmap Make(int w, int h, Action<Graphics> draw)
         {
@@ -2344,6 +2345,179 @@ namespace DesktopPenguins
                     }
             else
                 using (var fish = B(255, 255, 255)) { g.FillEllipse(fish, 7.6f, cy - 1.8f, 7, 3.6f); g.FillPolygon(fish, new[] { P(14.4f, cy), P(17, cy - 2), P(17, cy + 2) }); }
+        }
+
+        // ---- home: a little log cabin each, and a front lawn
+
+        // f: bit 0 = night (the window's lit), bit 1 = door open. The door's on the right; mirror it for the Frostbites.
+        public static void Cabin(Graphics g, int f, bool frost)
+        {
+            bool night = (f & 1) != 0, open = (f & 2) != 0;
+            Color wall = frost ? Color.FromArgb(84, 126, 184) : Color.FromArgb(188, 74, 62);
+            Color wallDk = frost ? Color.FromArgb(58, 92, 142) : Color.FromArgb(136, 50, 42);
+            Color roof = frost ? Color.FromArgb(46, 58, 94) : Color.FromArgb(94, 58, 44);
+            Color snow = Color.FromArgb(248, 251, 255), snowSh = Color.FromArgb(206, 222, 240);
+            // chimney (behind the roof)
+            using (var c = B(128, 116, 112)) g.FillRectangle(c, 62, 9, 9, 20);
+            using (var ln = Pn(96, 86, 84, 0.5f)) { g.DrawLine(ln, 62, 15, 71, 15); g.DrawLine(ln, 62, 21, 71, 21); g.DrawLine(ln, 66.5f, 9, 66.5f, 15); g.DrawLine(ln, 64, 15, 64, 21); g.DrawLine(ln, 69, 15, 69, 21); }
+            using (var sn = new SolidBrush(snow)) g.FillEllipse(sn, 60.5f, 6, 12, 5);
+            // walls: stacked logs, with corner posts
+            using (var w = new SolidBrush(wall)) { g.FillRectangle(w, 10, 33, 70, 34); g.FillPolygon(w, new[] { P(12, 34), P(45, 13), P(78, 34) }); }
+            using (var ln = new Pen(wallDk, 0.7f)) for (float y = 38; y < 66; y += 5) g.DrawLine(ln, 10, y, 80, y);
+            using (var ln = new Pen(wallDk, 0.6f)) for (float y = 24; y < 34; y += 5) { float hw = (y - 13) * 33f / 21f; g.DrawLine(ln, 45 - hw, y, 45 + hw, y); }
+            using (var post = new SolidBrush(wallDk)) { g.FillRectangle(post, 9, 33, 3, 34); g.FillRectangle(post, 78, 33, 3, 34); }
+            // the family's sign up in the gable: a fish, or a snowflake
+            using (var plate = B(246, 238, 220)) g.FillEllipse(plate, 40, 20.5f, 10, 10);
+            using (var rim = new Pen(wallDk, 0.7f)) g.DrawEllipse(rim, 40, 20.5f, 10, 10);
+            if (frost)
+                using (var sf = Pn(70, 110, 170, 0.8f))
+                    for (int k = 0; k < 3; k++) { double a = k * Math.PI / 3; float dx = (float)Math.Cos(a) * 3.3f, dy = (float)Math.Sin(a) * 3.3f; g.DrawLine(sf, 45 - dx, 25.5f - dy, 45 + dx, 25.5f + dy); }
+            else
+                using (var fish = B(205, 70, 60)) { g.FillEllipse(fish, 41.4f, 24, 5.6f, 3.2f); g.FillPolygon(fish, new[] { P(46.4f, 25.6f), P(48.8f, 23.8f), P(48.8f, 27.4f) }); }
+            // roof: two slopes, with an overhang
+            using (var r = new SolidBrush(roof))
+            {
+                g.FillPolygon(r, new[] { P(2, 37), P(45, 7), P(45, 12.5f), P(7, 39) });
+                g.FillPolygon(r, new[] { P(88, 37), P(45, 7), P(45, 12.5f), P(83, 39) });
+            }
+            // snow on the roof, lumpy along the bottom edge
+            var pts = new List<PointF>();
+            pts.Add(P(1.5f, 36)); pts.Add(P(45, 5.5f)); pts.Add(P(88.5f, 36));
+            for (int i = 14; i >= 0; i--)
+            {
+                float x = 1.5f + i * 87f / 14f;
+                float top = x <= 45 ? 36 - (x - 1.5f) * 30.5f / 43.5f : 5.5f + (x - 45) * 30.5f / 43.5f;
+                pts.Add(P(x, top + (i % 2 == 0 ? 3.4f : 5.2f)));
+            }
+            using (var sn = new SolidBrush(snow)) g.FillPolygon(sn, pts.ToArray());
+            using (var ice = B(190, 226, 250))       // icicles off the ends of the eaves
+                foreach (var ic in new[] { P(4, 38.4f), P(7.5f, 39.6f), P(82.5f, 39.6f), P(86, 38.4f) })
+                    g.FillPolygon(ice, new[] { P(ic.X - 1.1f, ic.Y - 0.6f), P(ic.X + 1.1f, ic.Y - 0.6f), P(ic.X, ic.Y + 2.6f + (ic.X % 2)) });
+            // window: lit up at night
+            if (night) using (var glow = B(70, 255, 210, 110)) g.FillEllipse(glow, 13, 37, 30, 24);
+            using (var fr = B(246, 240, 228)) g.FillRectangle(fr, 18, 42, 20, 15);
+            using (var gl = night ? B(255, 214, 112) : B(172, 212, 236)) g.FillRectangle(gl, 19.5f, 43.5f, 17, 12);
+            if (!night) using (var shine = Pn(232, 246, 255, 0.9f)) { g.DrawLine(shine, 21.5f, 50, 25, 45); g.DrawLine(shine, 30, 54, 34.5f, 47.5f); }
+            using (var bar = Pn(246, 240, 228, 1.2f)) { g.DrawLine(bar, 28, 43.5f, 28, 55.5f); g.DrawLine(bar, 19.5f, 49.5f, 36.5f, 49.5f); }
+            using (var sn = new SolidBrush(snow)) g.FillEllipse(sn, 16.5f, 55.6f, 23, 3.4f);   // snow on the sill
+            // door
+            if (open)
+            {
+                using (var inside = night ? B(236, 176, 96) : B(58, 40, 34)) { g.FillRectangle(inside, 50, 48, 15, 18); g.FillEllipse(inside, 50, 44, 15, 8); }
+                using (var slab = B(118, 74, 40)) g.FillPolygon(slab, new[] { P(65, 47), P(69.5f, 45), P(69.5f, 67.5f), P(65, 66) });   // swung open
+            }
+            else
+            {
+                using (var d = B(128, 82, 46)) { g.FillRectangle(d, 50, 48, 15, 18); g.FillEllipse(d, 50, 44, 15, 8); }
+                using (var pl = Pn(100, 62, 34, 0.6f)) { g.DrawLine(pl, 55, 45, 55, 66); g.DrawLine(pl, 60, 45, 60, 66); }
+                using (var knob = B(232, 196, 84)) g.FillEllipse(knob, 61.2f, 55.5f, 2, 2);
+                if (frost)
+                    using (var sf = Pn(255, 255, 255, 0.7f))
+                        for (int k = 0; k < 3; k++) { double a = k * Math.PI / 3; float dx = (float)Math.Cos(a) * 2.2f, dy = (float)Math.Sin(a) * 2.2f; g.DrawLine(sf, 57.5f - dx, 50 - dy, 57.5f + dx, 50 + dy); }
+                else
+                {
+                    using (var wr = Pn(52, 120, 70, 1.3f)) g.DrawEllipse(wr, 55, 47.5f, 5, 5);    // a little wreath
+                    using (var bow = B(220, 50, 50)) g.FillEllipse(bow, 56.6f, 51.6f, 1.8f, 1.6f);
+                }
+            }
+            using (var stp = B(150, 150, 158)) g.FillRectangle(stp, 47.5f, 65.5f, 20, 2.6f);
+            // snow drifted up round the bottom
+            using (var sn = new SolidBrush(snowSh)) for (float x = 4; x < 47; x += 7) g.FillEllipse(sn, x, 63.2f + (x % 2), 11, 7);
+            using (var sn = new SolidBrush(snow)) for (float x = 4; x < 47; x += 7) g.FillEllipse(sn, x, 64.2f + (x % 2), 11, 6);
+            using (var sn = new SolidBrush(snowSh)) for (float x = 68; x < 84; x += 7) g.FillEllipse(sn, x, 63.2f, 10, 7);
+            using (var sn = new SolidBrush(snow)) for (float x = 68; x < 84; x += 7) g.FillEllipse(sn, x, 64.2f, 10, 6);
+        }
+
+        // mailbox (0 empty, 1 the flag's up: post!, 2 lid open)
+        public static void Mailbox(Graphics g, int f, bool frost)
+        {
+            using (var post = B(118, 76, 40)) g.FillRectangle(post, 5.8f, 13, 2.6f, 13);
+            using (var box = frost ? B(72, 112, 172) : B(198, 62, 54)) { g.FillRectangle(box, 1, 7.5f, 12, 6.5f); g.FillEllipse(box, 1, 4.5f, 12, 6); }
+            using (var rim = Pn(70, 50, 50, 0.5f)) g.DrawLine(rim, 1, 14, 13, 14);
+            using (var sn = B(248, 251, 255)) g.FillEllipse(sn, 0.6f, 3.4f, 12.8f, 3.4f);
+            if (f == 2) using (var d = B(40, 30, 30)) { g.FillEllipse(d, 0.4f, 6, 3, 7.6f); }
+            if (f == 2) using (var lid = frost ? B(58, 92, 142) : B(150, 44, 38)) g.FillRectangle(lid, -0.6f, 13, 3.2f, 5);
+            using (var st = Pn(60, 60, 64, 0.8f))
+            {
+                if (f == 1) { g.DrawLine(st, 12.6f, 12, 12.6f, 2.6f); using (var fl = B(235, 60, 50)) g.FillRectangle(fl, 9.2f, 2.2f, 3.4f, 2.6f); }
+                else { g.DrawLine(st, 12.6f, 12, 12.6f, 9.5f); using (var fl = B(235, 60, 50)) g.FillRectangle(fl, 12.6f, 8.4f, 1.4f, 2.4f); }
+            }
+        }
+
+        public static void Mat(Graphics g, int f, bool frost)
+        {
+            using (var m = frost ? B(70, 110, 170) : B(196, 66, 56)) g.FillRectangle(m, 0.5f, 1, 21, 3);
+            using (var s = Pn(250, 244, 230, 0.6f)) for (float x = 3; x < 21; x += 3) g.DrawLine(s, x, 1.4f, x, 3.6f);
+        }
+
+        // the picket fence at the end of the lawn
+        public static void Fence(Graphics g, int f)
+        {
+            using (var rail = B(226, 220, 208)) { g.FillRectangle(rail, 0, 6.5f, 40, 2); g.FillRectangle(rail, 0, 11.5f, 40, 2); }
+            for (int k = 0; k < 5; k++)
+            {
+                float x = 2 + k * 8;
+                using (var pk = B(244, 240, 230)) g.FillPolygon(pk, new[] { P(x, 4), P(x + 2.5f, 1.5f), P(x + 5, 4), P(x + 5, 16), P(x, 16) });
+                using (var ln = Pn(176, 168, 156, 0.45f)) g.DrawPolygon(ln, new[] { P(x, 4), P(x + 2.5f, 1.5f), P(x + 5, 4), P(x + 5, 16), P(x, 16) });
+                using (var sn = B(252, 253, 255)) g.FillEllipse(sn, x - 0.4f, 1.6f, 5.8f, 2.4f);
+            }
+        }
+
+        // ice flowers (they sway a little)
+        public static void Flowers(Graphics g, int f)
+        {
+            Color[] cs = { Color.FromArgb(150, 205, 245), Color.FromArgb(240, 170, 205), Color.FromArgb(190, 170, 240), Color.FromArgb(150, 225, 225) };
+            for (int k = 0; k < 4; k++)
+            {
+                float x = 3 + k * 6, top = 3.5f + (k % 2) * 1.6f, sway = (f == 1 ? 0.6f : -0.6f) * (k % 2 == 0 ? 1 : -1);
+                using (var st = Pn(90, 170, 150, 0.7f)) g.DrawLine(st, x, 12, x + sway, top + 1.5f);
+                using (var lf = B(110, 190, 160)) g.FillEllipse(lf, x - 2.2f, 8.5f, 2.4f, 1.3f);
+                using (var pe = new SolidBrush(cs[k]))
+                    for (int i = 0; i < 5; i++)
+                    {
+                        double a = i * Math.PI * 2 / 5 + k;
+                        g.FillEllipse(pe, x + sway + (float)Math.Cos(a) * 1.4f - 1.1f, top + (float)Math.Sin(a) * 1.4f - 1.1f, 2.2f, 2.2f);
+                    }
+                using (var c = B(255, 250, 220)) g.FillEllipse(c, x + sway - 0.7f, top - 0.7f, 1.4f, 1.4f);
+            }
+        }
+
+        public static void Pine(Graphics g, int f)
+        {
+            using (var tr = B(110, 72, 40)) g.FillRectangle(tr, 9.5f, 29, 3, 7);
+            using (var gr = B(44, 108, 72))
+            {
+                g.FillPolygon(gr, new[] { P(11, 1), P(3.5f, 13), P(18.5f, 13) });
+                g.FillPolygon(gr, new[] { P(11, 7), P(1.5f, 21.5f), P(20.5f, 21.5f) });
+                g.FillPolygon(gr, new[] { P(11, 14), P(0, 30.5f), P(22, 30.5f) });
+            }
+            using (var sn = B(250, 252, 255))
+            {
+                g.FillPolygon(sn, new[] { P(11, 1), P(8, 6), P(10, 5.4f), P(11, 6.4f), P(12.6f, 5.2f), P(14, 6) });
+                g.FillEllipse(sn, 2.5f, 11.6f, 6, 2.2f); g.FillEllipse(sn, 13.5f, 11.6f, 6, 2.2f);
+                g.FillEllipse(sn, 0.5f, 20, 7, 2.4f); g.FillEllipse(sn, 14.5f, 20, 7, 2.4f);
+                g.FillEllipse(sn, -0.5f, 29, 8, 2.6f); g.FillEllipse(sn, 14.5f, 29, 8, 2.6f);
+            }
+        }
+
+        // a lantern on a post (1: lit, at night)
+        public static void Lamp(Graphics g, int f)
+        {
+            if (f == 1) using (var glow = B(80, 255, 214, 110)) g.FillEllipse(glow, 0, 0, 16, 15);
+            using (var post = B(62, 62, 70)) { g.FillRectangle(post, 7, 11, 2, 21); g.FillRectangle(post, 5, 30, 6, 2); }
+            using (var fr = B(62, 62, 70)) g.FillRectangle(fr, 4.5f, 4, 7, 8);
+            using (var gl = f == 1 ? B(255, 220, 120) : B(226, 226, 212)) g.FillRectangle(gl, 5.6f, 5.2f, 4.8f, 5.6f);
+            using (var cap = B(62, 62, 70)) g.FillPolygon(cap, new[] { P(3.5f, 4.5f), P(8, 1.5f), P(12.5f, 4.5f) });
+            using (var sn = B(250, 252, 255)) g.FillEllipse(sn, 4.2f, 0.8f, 7.6f, 2.4f);
+        }
+
+        // the snow along the front lawn
+        public const int LawnW = 250;
+        public static void Bank(Graphics g, int f)
+        {
+            using (var sh = B(206, 222, 240)) for (float x = -6; x < LawnW; x += 13) g.FillEllipse(sh, x, 1.6f + (x % 3 == 0 ? 0.8f : 0), 22, 12);
+            using (var sn = B(248, 251, 255)) for (float x = -6; x < LawnW; x += 13) g.FillEllipse(sn, x, 2.4f + (x % 3 == 0 ? 0.8f : 0), 22, 11);
+            using (var sp = B(255, 255, 255)) for (float x = 9; x < LawnW; x += 31) g.FillEllipse(sp, x, 3.2f, 2, 1.2f);
         }
 
         // Pip's drum (sticks up: 0, down: 1)
@@ -3095,9 +3269,12 @@ namespace DesktopPenguins
         public List<Penguin> Crew;          // [0] is the base, the rest climb in order
         public float Site;
         public int Built, Phase, Timer;     // Built = penguins in the stack so far
+                                            // Phase: 0 lining up + stacking, 1 admiring, 3 the base takes it for a stroll, 2 wobbling, 4 fallen
+        public int Wait, Leg;               // lining up: how long so far / the stroll: which way
         public int Dir = 1;                 // which side the queue waits on (-1: to the right of the base)
         public Tower Rival;                 // a tower race against the neighbours
         public bool Won;
+        public bool Frost, Joint;           // the Frostbites' own tower / one giant tower, both families together
     }
 
     // Everyone dances in time; Ziggy DJs if he's there.
@@ -3216,6 +3393,15 @@ namespace DesktopPenguins
     }
 
     // One of them hosts something of their own: storytime, a sing-along, a snow fort...
+    // A family's cabin and front lawn (scenery).
+    class Home
+    {
+        public bool Frost, Up;
+        public int Gen;
+        public Rectangle Area;
+        public Thing House;
+    }
+
     class Gig
     {
         public int Kind, T, Wait = 500, Phase, Step, Mark, Dir = 1, Floor, FortStage = -1, FortShown = -1, Last = -1;
@@ -3419,7 +3605,8 @@ namespace DesktopPenguins
         readonly List<Prop> props = new List<Prop>();
         readonly List<Thing> things = new List<Thing>();
         IntPtr[][] aSnowy, aBaton, aSnug, aSketch; IntPtr[][][] aCatch;
-        IntPtr[][] aBook, aStand, aStage, aAmp, aRamp, aBoard, aPole, aBasket, aYarn, aBell, aTable3, aStool, aRibbon, aTea, aCard, aTools, aPeace, aFire, aFlagFam, aFlagFro, aDrum;
+        IntPtr[][] aBook, aStand, aStage, aAmp, aRamp, aBoard, aPole, aBasket, aYarn, aBell, aTable3, aStool, aRibbon, aTea, aCard, aTools, aPeace, aFire, aFlagFam, aFlagFro, aDrum,
+                    aCabinFam, aCabinFro, aMailFam, aMailFro, aMatFam, aMatFro, aFence, aFlowers, aPine, aLamp, aBank;
         int lastBuild = -1;
         readonly IntPtr[] camHbm = new IntPtr[2];
         int cookTurn, fCookTurn, photoTurn, fPhotoTurn;   // who cooks / takes the photo next, each family
@@ -3461,6 +3648,7 @@ namespace DesktopPenguins
         {
             target = count;
             frostOn = LoadFrostOn();
+            homesOn = LoadHomesOn();
             feud = savedFeud = LoadFeud();
             romance = savedRomance = LoadInt("Romance", 0);
             dates = savedDates = LoadInt("Dates", 0);
@@ -3520,6 +3708,17 @@ namespace DesktopPenguins
             aFlagFam = MakeArt(PropArt.FlagW, PropArt.FlagH, 2, delegate (Graphics g, int f) { PropArt.Flag(g, f, false); }, true);
             aFlagFro = MakeArt(PropArt.FlagW, PropArt.FlagH, 2, delegate (Graphics g, int f) { PropArt.Flag(g, f, true); }, true);
             aDrum = MakeArt(PropArt.DrumW, PropArt.DrumH, 2, PropArt.Drum, true);
+            aCabinFam = MakeArt(PropArt.CabinW, PropArt.CabinH, 2, delegate (Graphics g, int f) { PropArt.Cabin(g, f, false); }, true);
+            aCabinFro = MakeArt(PropArt.CabinW, PropArt.CabinH, 2, delegate (Graphics g, int f) { PropArt.Cabin(g, f, true); }, true);
+            aMailFam = MakeArt(PropArt.MailW, PropArt.MailH, 1, delegate (Graphics g, int f) { PropArt.Mailbox(g, f, false); }, true);
+            aMailFro = MakeArt(PropArt.MailW, PropArt.MailH, 1, delegate (Graphics g, int f) { PropArt.Mailbox(g, f, true); }, true);
+            aMatFam = MakeArt(PropArt.MatW, PropArt.MatH, 1, delegate (Graphics g, int f) { PropArt.Mat(g, f, false); }, true);
+            aMatFro = MakeArt(PropArt.MatW, PropArt.MatH, 1, delegate (Graphics g, int f) { PropArt.Mat(g, f, true); }, true);
+            aFence = MakeArt(PropArt.FenceW, PropArt.FenceH, 1, PropArt.Fence, true);
+            aFlowers = MakeArt(PropArt.FlowerW, PropArt.FlowerH, 2, PropArt.Flowers, true);
+            aPine = MakeArt(PropArt.PineW, PropArt.PineH, 1, PropArt.Pine, true);
+            aLamp = MakeArt(PropArt.LampW, PropArt.LampH, 2, PropArt.Lamp, true);
+            aBank = MakeArt(PropArt.LawnW, PropArt.BankH, 1, PropArt.Bank, true);
             for (int k = 0; k < SnowArt.Builds; k++)
                 for (int i = 0; i < SnowArt.BuildStages; i++)
                     using (var b = SnowArt.RenderBuild(k, i)) buildHbm[k, i] = Art.ToHBitmap(b);
@@ -3558,44 +3757,20 @@ namespace DesktopPenguins
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Add a penguin", null, delegate { target = Math.Min(target + 1, 60); });
             menu.Items.Add("Remove a penguin", null, delegate { target = Math.Max(target - 1, MinPenguins); });
+            homesItem = new ToolStripMenuItem("Homes");
+            homesItem.Checked = homesOn;
+            homesItem.CheckOnClick = true;
+            homesItem.CheckedChanged += delegate { homesOn = homesItem.Checked; SaveHomesOn(homesOn); };
+            menu.Items.Add(homesItem);
+            menu.Items.Add(hotkeyOk ? "Shoo!  (Ctrl+Alt+P)" : "Shoo!", null, delegate { Shoo(); });
+            // (the rest lives in the book: these switches are kept for it)
             followItem = new ToolStripMenuItem("Follow the mouse");
             followItem.CheckOnClick = true;
             followItem.CheckedChanged += delegate { follow = followItem.Checked; };
-            menu.Items.Add(followItem);
-            var startItem = new ToolStripMenuItem("Start with Windows");
-            startItem.Checked = StartsWithWindows();
-            startItem.CheckOnClick = true;
-            startItem.CheckedChanged += delegate
-            {
-                try { SetStartWithWindows(startItem.Checked); }
-                catch { startItem.Checked = StartsWithWindows(); }   // couldn't write the setting: show what's really there
-            };
-            menu.Items.Add(startItem);
             frostItem = new ToolStripMenuItem("The Frostbites (neighbours)");
             frostItem.Checked = frostOn;
             frostItem.CheckOnClick = true;
             frostItem.CheckedChanged += delegate { frostOn = frostItem.Checked; SaveFrostOn(frostOn); };
-            menu.Items.Add(frostItem);
-            menu.Opening += delegate { frostItem.Text = "The Frostbites (neighbours): " + FeudWord(); };
-            menu.Items.Add("Build a snowman", null, delegate { StartSnowman(); });
-            menu.Items.Add("Tug of war!", null, delegate { StartTug(true); });
-            menu.Items.Add("Snowball fight!", null, delegate { StartFight(true); });
-            menu.Items.Add("Penguin tower!", null, delegate { StartTower(true); });
-            menu.Items.Add("Dance party!", null, delegate { StartParty(true); });
-            menu.Items.Add("Follow Ziggy!", null, delegate { StartParade(); });
-            menu.Items.Add("Family huddle", null, delegate { StartHuddle(); });
-            menu.Items.Add("Group hug!", null, delegate { StartGroupHug(); });
-            menu.Items.Add("Family photo", null, delegate { StartPhoto(); });
-            menu.Items.Add("Family dinner", null, delegate { StartDinner(); });
-            menu.Items.Add("Bedtime", null, delegate { StartBedtime(false); });
-            menu.Items.Add("Friendship chart", null, delegate
-            {
-                if (chart == null || chart.IsDisposed) chart = new ChartForm(CoreNames);
-                chart.Show(); chart.Activate();
-            });
-            menu.Items.Add(hotkeyOk ? "Shoo!  (Ctrl+Alt+P)" : "Shoo!", null, delegate { Shoo(); });
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Exit", null, delegate { Quit(); });
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { OpenBook(null, 0); };
             tray.Visible = true;
@@ -3609,7 +3784,13 @@ namespace DesktopPenguins
         // ---------------------------------------------------------------- the penguin book
         // Right-click a penguin (or double-click the tray icon): who's who, a button for everything, and the schedule.
         PenguinBook book;
-        ToolStripMenuItem frostItem, followItem;
+        ToolStripMenuItem frostItem, followItem, homesItem;
+
+        void ShowChart()
+        {
+            if (chart == null || chart.IsDisposed) chart = new ChartForm(CoreNames);
+            chart.Show(); chart.Activate();
+        }
 
         void OpenBook(Penguin p, int page)
         {
@@ -4089,6 +4270,12 @@ namespace DesktopPenguins
                     delegate { return app.Did(delegate { app.StartFight(true); }); }, notEnough);
                 Force("Penguin tower!", "They stack up on each other's heads. With the Frostbites, two towers race.", null,
                     delegate { return app.Did(delegate { app.StartTower(true); }); }, notEnough);
+                Force("Family tower", "Just the family, on their own side: Ziggy near the top, Pip right on top.", null,
+                    delegate { return app.StartSoloTower(); }, notEnough);
+                Force("Frostbites' tower", "Just the Frostbites, on their side: Bubbles near the top, Pearl right on top.", null,
+                    delegate { bool ok = false; app.FrostSide(delegate { ok = app.StartSoloTower(); }); return ok; }, notEnough, true);
+                Force("Giant tower", "Both families in one tower, taking turns from each side. Pip and Pearl end up at the very top.", null,
+                    delegate { return app.StartJointTower(); }, notEnough);
                 Force("Dance party!", "Everyone dances. With the Frostbites, it's a dance-off and the families take turns.", null,
                     delegate { return app.Did(delegate { app.StartParty(true); }); }, notEnough);
                 Force("Follow Ziggy!", "Ziggy leads a parade and the family follows in a line.", null,
@@ -4243,6 +4430,13 @@ namespace DesktopPenguins
                 var fro = Act("The Frostbites", "The rival family next door, on the right-hand side.", null, delegate { app.frostItem.Checked = !app.frostItem.Checked; }, null,
                     delegate { return app.frostOn ? "The Frostbites are moving back in." : "The Frostbites have gone home."; });
                 liveText.Add(new KeyValuePair<Button, Func<string>>(fro, delegate { return "The Frostbites: " + (app.frostOn ? "on" : "off"); }));
+                var hom = Act("Homes", "The two cabins and their front lawns, one at each end of the taskbar.", null, delegate { app.homesItem.Checked = !app.homesItem.Checked; }, null,
+                    delegate { return app.homesOn ? "The homes are back." : "The homes are put away."; });
+                liveText.Add(new KeyValuePair<Button, Func<string>>(hom, delegate { return "Homes: " + (app.homesOn ? "on" : "off"); }));
+                var sww = Act("Start with Windows", "Open Desktop Penguins when you sign in.", null, delegate { try { SetStartWithWindows(!StartsWithWindows()); } catch { } }, null,
+                    delegate { return StartsWithWindows() ? "They'll start with Windows." : "They won't start with Windows."; });
+                liveText.Add(new KeyValuePair<Button, Func<string>>(sww, delegate { return "Start with Windows: " + (StartsWithWindows() ? "on" : "off"); }));
+                Act("Friendship chart", "Who gets on with whom.", null, delegate { app.ShowChart(); }, null, null);
                 Act("Shoo!", "Everyone hides for about a minute.", null, delegate { app.Shoo(); }, null, delegate { return "Shoo! They'll be back in about a minute."; });
                 Act("Exit", "Close Desktop Penguins.", null, delegate { Close(); app.Quit(); }, null, null);
             }
@@ -6079,7 +6273,7 @@ namespace DesktopPenguins
                         return;
                     }
                     p.Dir = gx > 0 ? 1 : -1;
-                    Move(p, Math.Min(p.Speed + (p.NextState == HUG ? 2.2f : 0.6f), Math.Abs(gx)));   // hurrying to a hug
+                    Move(p, Math.Min(p.Job is Tower && p.Rider != null ? 0.6f : p.Speed + (p.NextState == HUG ? 2.2f : 0.6f), Math.Abs(gx)));   // (carefully, with a tower on top)   // hurrying to a hug
                     if (p.State == GOTO && --p.Timer <= 0)
                     {   // couldn't get there: both families fly the rest of the way, others give up
                         if (IsCore(p) || IsFrost(p)) Summon(p);
@@ -7085,9 +7279,9 @@ namespace DesktopPenguins
         static readonly object pairJob = new object();   // brought over for a pair event
         const int PairWindow = 1650, PairMax = 2, RestTicks = 600;
         static readonly string[] PhaseNames = { "pair time", "a family event", "pair time", "both families together" };
-        static readonly int[] FamKinds = { 0, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 30 };
-        static readonly int[] FroKinds = { 0, 1, 2, 4, 5, 16, 17, 18, 19, 20, 21 };
-        static readonly int[] BothKinds = { 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114 };
+        static readonly int[] FamKinds = { 0, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 30 };
+        static readonly int[] FroKinds = { 0, 1, 2, 3, 4, 5, 16, 17, 18, 19, 20, 21 };
+        static readonly int[] BothKinds = { 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115 };
         public static string BothName(int k)
         {
             switch (k)
@@ -7095,7 +7289,7 @@ namespace DesktopPenguins
                 case 101: return "Tug of war"; case 102: return "Snowball fight"; case 103: return "Tower race"; case 104: return "Dance-off";
                 case 105: return "Big huddle"; case 106: return "Big group hug"; case 107: return "Everyone's photo"; case 108: return "Dinner together";
                 case 109: return "Truce picnic"; case 110: return "Snowman build-off"; case 111: return "Slide relay"; case 112: return "Fort siege";
-                case 113: return "Fishing contest"; case 114: return "Talent show";
+                case 113: return "Fishing contest"; case 114: return "Talent show"; case 115: return "Giant tower";
             }
             return "?";
         }
@@ -7294,6 +7488,7 @@ namespace DesktopPenguins
             switch (k)
             {
                 case 0: if (snow != null) return false; StartSnowman(); break;
+                case 3: StartSoloTower(); break;
                 case 4: StartHuddle(); break;
                 case 5: StartPhoto(); break;
                 case 6: StartDinner(); break;
@@ -7319,6 +7514,7 @@ namespace DesktopPenguins
                         case 0: StartHuddle(); break;
                         case 1: StartPhoto(); break;
                         case 2: StartDinner(); break;
+                        case 3: StartSoloTower(); break;
                         case 4: StartGroupHug(); break;
                         case 5: StartParade(); break;
                         default: StartGig(k); break;
@@ -7357,13 +7553,14 @@ namespace DesktopPenguins
         bool StartBoth(int k)
         {
             if (!CanBoth(k)) return false;
-            bool joint = k >= 105 && k <= 108;
+            bool joint = (k >= 105 && k <= 108) || k == 115;
             jointForce = joint ? 1 : 0;
             switch (k)
             {
                 case 101: StartTug(true); break;
                 case 102: StartFight(true); break;
                 case 103: StartTower(true); break;
+                case 115: StartJointTower(); break;
                 case 104: StartParty(true); break;
                 case 105: StartHuddle(); break;
                 case 106: StartGroupHug(); break;
@@ -7440,7 +7637,7 @@ namespace DesktopPenguins
         {
             switch (k)
             {
-                case 0: return "Build a snowman"; case 4: return "Family huddle"; case 5: return "Family photo"; case 6: return "Family dinner";
+                case 0: return "Build a snowman"; case 3: return "Penguin tower"; case 4: return "Family huddle"; case 5: return "Family photo"; case 6: return "Family dinner";
                 case 8: return "Follow Ziggy"; case 9: return "Group hug"; case 30: return "Troop inspection";
                 case 10: return "Pebble's storytime"; case 11: return "Waddles' sing-along"; case 12: return "Wobble's snow fort";
                 case 13: return "Puddle's slide train"; case 14: return "Ziggy's concert"; case 15: return "Pip's copycat";
@@ -7451,14 +7648,14 @@ namespace DesktopPenguins
         {
             switch (k)
             {
-                case 0: return "Huddle"; case 1: return "Photo"; case 2: return "Dinner"; case 4: return "Hug"; case 5: return "Follow Bubbles";
+                case 0: return "Huddle"; case 1: return "Photo"; case 2: return "Dinner"; case 3: return "Tower"; case 4: return "Hug"; case 5: return "Follow Bubbles";
                 case 16: return "Bubbles' drill"; case 17: return "Juniper's knitting circle"; case 18: return "Bolt's workout";
                 case 19: return "Doodle's portrait"; case 20: return "Mochi's taste test"; case 21: return "Pearl's hide and seek";
             }
             return "?";
         }
 
-        bool TwinOn() { return fHuddle != null || fPhoto != null || fBedtime != null || fDinner != null || fHug != null || fParade != null || gigs.Exists(g => g.Frost); }
+        bool TwinOn() { return fHuddle != null || fPhoto != null || fBedtime != null || fDinner != null || fHug != null || fParade != null || gigs.Exists(g => g.Frost) || towers.Exists(t => t.Frost); }
 
         // Which family-only activity is the family doing right now? (-1 none or the Frostbites are in it, -2 a game without them)
         int FamilyActivity(out object what)
@@ -7935,18 +8132,55 @@ namespace DesktopPenguins
                 Say(fam[0], BubbleArt.Bang, 50); Say(fro[0], BubbleArt.Bang, 50);
                 return;
             }
+            StartSoloTower();
+        }
+
+        // One family stacks up on its own turf (the family, or under FrostSide the Frostbites): the leader near the top,
+        // the littlest right on top.
+        bool StartSoloTower()
+        {
+            if (GroupBusy() || ticks < shooUntil) return false;
             var crew = PickGroup(6);
-            if (crew == null || crew.Count < 3) return;
-            var lead = crew.Find(q => q.Me.Leader);
-            var small = crew.Find(q => q.Me.Small);
-            if (lead != null) { crew.Remove(lead); crew.Add(lead); }        // the leader lifts...
-            if (small != null) { crew.Remove(small); crew.Add(small); }     // ...little brother up to the very top
+            if (crew == null || crew.Count < 3) return false;
+            int dir = frostTurn ? -1 : 1;                                   // the queue waits on the far side from the neighbours
             var wa = WorkAreaAt(crew[0].X);
-            float site = TurfX(Clamp(crew[0].X, wa.Left + 170, wa.Right - 100), 90, crew);
-            var t = new Tower { Crew = crew, Site = site };
+            float half = 43 + (crew.Count - 2) * 31;
+            float site = TurfX(Clamp(crew[0].X, wa.Left + 170, wa.Right - 170), half / 2 + 40, crew) + dir * half / 2;
+            var t = TowerOf(crew, site, dir);
+            t.Frost = frostTurn;
+            Say(t.Crew[t.Crew.Count - 1], BubbleArt.Bang, 50);
+            return true;
+        }
+
+        // Both families, one giant tower: the sturdy ones at the bottom (taking turns from each side), the two leaders near
+        // the top, then Pip, and Pearl right at the very top.
+        bool StartJointTower()
+        {
+            if (GroupBusy() || ticks < shooUntil || !frostOn) return false;
+            var fam = penguins.FindAll(q => IsCore(q) && Recruitable(q));
+            var fro = penguins.FindAll(JoinableFrost);
+            if (fam.Count < 2 || fro.Count < 2) return false;
+            var top = new List<Penguin>();
+            foreach (var n in new[] { "Bubbles", "Ziggy", "Pip", "Pearl" })
+            {
+                var q = fam.Find(x => x.Name == n) ?? fro.Find(x => x.Name == n);
+                if (q != null) { fam.Remove(q); fro.Remove(q); top.Add(q); }
+            }
+            var crew = new List<Penguin>();
+            for (int i = 0; i < Math.Max(fam.Count, fro.Count); i++)
+            {
+                if (i < fam.Count) crew.Add(fam[i]);
+                if (i < fro.Count) crew.Add(fro[i]);
+            }
+            crew.AddRange(top);
+            float half = 43 + (crew.Count - 2) * 31;
+            float site = MiddleSpot(half / 2 + 60) + half / 2;               // the queue waits to the left of the base
+            var t = new Tower { Crew = crew, Site = site, Dir = 1, Joint = true };
             for (int i = 0; i < crew.Count; i++)
-                SendTo(crew[i], t, i == 0 ? site : site - 43 - (i - 1) * 31, 1, READY);   // the rest queue up behind
+                SendTo(crew[i], t, i == 0 ? site : site - (43 + (i - 1) * 31), 1, READY);
             towers.Add(t);
+            Say(crew[0], BubbleArt.Bang, 50);
+            return true;
         }
 
         // One family's tower: biggest at the bottom, the leader near the top, the littlest right on top.
@@ -7978,12 +8212,21 @@ namespace DesktopPenguins
 
         void UpdateTower(Tower t)
         {
+            if (t.Phase == 4) { Fallen(t); return; }
             foreach (var p in t.Crew) if (p.Job != t) { EndTower(t, false); return; }   // someone was taken away
             var bottom = t.Crew[0];
             switch (t.Phase)
             {
-                case 0:     // stacking
-                    if (t.Built == 0) { if (bottom.State == READY) t.Built = 1; return; }
+                case 0:     // everyone lines up first... then stacking
+                    if (t.Built == 0)
+                    {
+                        bool lined = t.Crew.TrueForAll(q => q.State == READY);
+                        if (!lined && ++t.Wait < 1200) return;
+                        if (t.Timer == 0) { t.Timer = 1; Say(t.Crew[t.Crew.Count - 1], BubbleArt.Bang, 45); }   // ready? go!
+                        if (++t.Timer < 40) return;
+                        t.Built = 1; t.Timer = 0;
+                        return;
+                    }
                     var next = t.Crew[t.Built];
                     if (next.State == READY)
                     {   // hop on!
@@ -8000,11 +8243,32 @@ namespace DesktopPenguins
                             if (first) t.Won = true;
                             foreach (var p in t.Crew)
                                 Say(p, t.Rival == null ? BubbleArt.Heart : first ? BubbleArt.Note : BubbleArt.Grr, 60);   // first! / beaten to it
+                            if (t.Joint)
+                            {   // way up there, Pip and Pearl
+                                var tp = t.Crew[t.Crew.Count - 1];
+                                if (tp.Name == "Pearl" && t.Crew.Count > 1 && t.Crew[t.Crew.Count - 2].Name == "Pip") { Say(tp, BubbleArt.Hearts, 70); Say(t.Crew[t.Crew.Count - 2], BubbleArt.Hearts, 70); }
+                                t.Timer = 260;
+                                Nudge(-2);                                                    // that took teamwork
+                            }
                         }
                     }
                     return;
                 case 1:     // admire it for a bit
-                    if (--t.Timer <= 0) { t.Phase = 2; t.Timer = 80; Say(t.Crew[t.Crew.Count - 1], BubbleArt.Bang, 60); }
+                    if (--t.Timer <= 0) { t.Phase = 3; t.Leg = 0; Say(bottom, BubbleArt.Bang, 45); }
+                    return;
+                case 3:     // the one at the bottom takes the whole thing for a little walk: there... back... and home
+                    if (bottom.State == GOTO) return;
+                    if (t.Leg < 3)
+                    {
+                        float off = t.Leg == 0 ? 55 : t.Leg == 1 ? -55 : 0;
+                        bottom.TargetX = t.Site + off; bottom.NextState = READY; bottom.FaceDir = bottom.Dir;
+                        bottom.State = GOTO; bottom.Timer = 2000; bottom.Tick = 0;
+                        if (t.Leg == 1) Say(t.Crew[t.Crew.Count - 1], BubbleArt.Question, 40);   // (whoa)
+                        t.Leg++;
+                        return;
+                    }
+                    bottom.X = t.Site;
+                    t.Phase = 2; t.Timer = 80; Say(t.Crew[t.Crew.Count - 1], BubbleArt.Bang, 60);
                     return;
                 default:    // uh oh: it wobbles more and more, then over it goes
                     bottom.X = t.Site + (float)Math.Sin(t.Timer * 0.45) * (2 + (80 - t.Timer) * 0.09f);
@@ -8013,34 +8277,55 @@ namespace DesktopPenguins
             }
         }
 
+        static bool StillDown(Penguin p)
+        {
+            return p.State == THROWN || p.State == FALL || p.State == FACEPLANT || p.State == DAZED || p.State == RIDE || p.State == HOPUP || p.State == HELD;
+        }
+
+        // Toppled: wait for everyone to land, face-plant and get up (standing about, dusting off), then it's over.
+        void Fallen(Tower t)
+        {
+            bool down = false;
+            foreach (var p in t.Crew)
+            {
+                if (p.Job != t || !penguins.Contains(p)) continue;
+                if (StillDown(p)) { down = true; continue; }
+                if (p.State != READY) { p.State = READY; p.Tick = 0; p.FaceDir = p.Dir; p.HopOff = 0; p.HopV = 0; }
+            }
+            if (down && ++t.Timer < 1500) return;
+            towers.Remove(t);
+            if (t.Rival == null) QueueGoodGame(t.Crew);
+            else if (!towers.Contains(t.Rival))
+            {   // both down: a good game all round
+                var both = new List<Penguin>(t.Crew); both.AddRange(t.Rival.Crew);
+                QueueGoodGame(both);
+                Nudge(-2);
+            }
+            foreach (var p in t.Crew)
+                if (p.Job == t) { p.Job = null; p.Tick = 0; if (p.State == READY) { p.State = LOOK; p.Timer = 40; } }
+        }
+
         void EndTower(Tower t, bool topple)
         {
-            if (!towers.Remove(t)) return;
-            if (topple)
-            {
-                if (t.Rival == null) QueueGoodGame(t.Crew);
-                else if (!towers.Contains(t.Rival))
-                {   // both down: a good game all round
-                    var both = new List<Penguin>(t.Crew); both.AddRange(t.Rival.Crew);
-                    QueueGoodGame(both);
-                    Nudge(-2);
-                }
-            }
+            if (!towers.Contains(t)) return;
+            if (topple) { t.Phase = 4; t.Timer = 0; }
+            else towers.Remove(t);
             int dir = rnd.Next(2) == 0 ? 1 : -1;
             for (int i = t.Crew.Count - 1; i >= 0; i--)
             {
                 var p = t.Crew[i];
                 if (p.Job != t) continue;
-                p.Job = null; p.Tick = 0;
+                p.Tick = 0;
                 if (!topple)
-                {   // called off: riders hop down soon, the rest wander away
+                {   // called off: riders hop down soon, the rest wander away (anyone mid-tumble just carries on landing)
+                    p.Job = null;
                     if (p.State == RIDE) p.Timer = 20 + rnd.Next(40);
                     else if (p.State == HOPUP) { p.HopOnto = null; StartFalling(p, false); }
-                    else { p.State = LOOK; p.Timer = 40; }
+                    else if (!StillDown(p)) { p.State = LOOK; p.Timer = 40; }
                     continue;
                 }
                 if (i == 0) { p.X = t.Site; p.State = FACEPLANT; p.Timer = 60; continue; }
-                Detach(p);
+                Detach(p); p.Job = t;                                            // (still part of it until they're back up)
                 p.State = THROWN; p.Spin = true; p.AfterLand = FACEPLANT;
                 p.Vx = dir * (1.5f + i * 1.2f); p.Vy = -3f - i * 0.5f;
                 p.OnFloor = false; p.Surf = IntPtr.Zero;
@@ -9685,6 +9970,68 @@ namespace DesktopPenguins
             else
                 t = HoldFlag(ld, IsFrost(ld) ? aFlagFro : aFlagFam, delegate { return ld.Job == pr; });
             t.Tag = pr;
+        }
+
+        // ---- home: a cabin at each end of the taskbar, with a front lawn (fence, mailbox, doormat, flowers, a tree, a lantern).
+        // Just scenery: nobody goes in. Switched on and off from the tray menu or the book.
+
+        readonly Home[] homes = { new Home { Frost = false }, new Home { Frost = true } };
+        bool homesOn = true;
+
+        static bool NightTime() { int h = DateTime.Now.Hour; return h >= 19 || h < 6; }
+
+        Rectangle HomeArea(bool frost)
+        {
+            var best = workAreas[0];
+            foreach (var wa in workAreas) if (frost ? wa.Right > best.Right : wa.Left < best.Left) best = wa;
+            return best;
+        }
+
+        void BuildHome(Home h)
+        {
+            var wa = HomeArea(h.Frost);
+            h.Gen++; int gen = h.Gen;
+            h.Up = true; h.Area = wa;
+            int floor = wa.Bottom, dir = h.Frost ? -1 : 1;
+            Func<float, float> X = delegate (float o) { return dir > 0 ? wa.Left + o : wa.Right - o; };
+            Func<bool> alive = delegate { return h.Up && h.Gen == gen; };
+            bool left = h.Frost, fro = h.Frost;
+            Place(aBank, PropArt.LawnW, PropArt.BankH, X(PropArt.LawnW / 2f), floor, null, alive, false, left, 40);
+            Place(aPine, PropArt.PineW, PropArt.PineH, X(14), floor, null, alive, false, left, 40);
+            h.House = Place(fro ? aCabinFro : aCabinFam, PropArt.CabinW, PropArt.CabinH, X(66), floor,
+                            delegate { return NightTime() ? 1 : 0; }, alive, false, left, 40);
+            Place(fro ? aMatFro : aMatFam, PropArt.MatW, PropArt.MatH, X(78.5f), floor, null, alive, false, left, 40);
+            Place(aLamp, PropArt.LampW, PropArt.LampH, X(126), floor, delegate { return NightTime() ? 1 : 0; }, alive, false, left, 40);
+            Place(fro ? aMailFro : aMailFam, PropArt.MailW, PropArt.MailH, X(150), floor, null, alive, false, left, 40);
+            Place(aFlowers, PropArt.FlowerW, PropArt.FlowerH, X(180), floor, delegate { return (ticks / 45) % 2; }, alive, false, left, 40);
+            Place(aFence, PropArt.FenceW, PropArt.FenceH, X(226), floor, null, alive, false, left, 40);
+        }
+
+        void UpdateHomes()
+        {
+            if (hiddenFs || workAreas == null || workAreas.Length == 0) return;
+            foreach (var h in homes)
+            {
+                if (!homesOn || (h.Frost && !frostOn)) { h.Up = false; continue; }
+                var wa = HomeArea(h.Frost);
+                if (!h.Up || h.House == null || !things.Contains(h.House) || h.Area != wa) BuildHome(h);
+            }
+        }
+
+        static bool LoadHomesOn()
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(SettingsKey))
+                    return k == null || !(k.GetValue("Homes") is int) || (int)k.GetValue("Homes") != 0;
+            }
+            catch { return true; }
+        }
+
+        static void SaveHomesOn(bool on)
+        {
+            try { using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(SettingsKey)) k.SetValue("Homes", on ? 1 : 0); }
+            catch { }
         }
 
         // Saying sorry (with a white flag).
@@ -13238,6 +13585,7 @@ namespace DesktopPenguins
             UpdateGigs();
             UpdateProps();
             ParadeProps(parade); ParadeProps(fParade);
+            UpdateHomes();
             UpdateThings();
             if (TwinOn()) FrostSide(delegate { UpdateHuddle(); UpdatePhoto(); UpdateBedtime(); UpdateDinner(); UpdateHug(); UpdateParade(); });
             {   // the family's having family time: so are the Frostbites, over on their side
