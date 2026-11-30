@@ -2027,7 +2027,7 @@ namespace DesktopPenguins
     {
         const int SS = 4;
         public const int BookW = 16, BookH = 11, StandW = 14, StandH = 30, StageW = 84, StageH = 9, AmpW = 22, AmpH = 20,
-                         RampW = 36, RampH = 13, BoardW = 26, BoardH = 30, PoleW = 24, PoleH = 60, BasketW = 18, BasketH = 12,
+                         RampW = 50, RampH = 20, BoardW = 26, BoardH = 30, PoleW = 24, PoleH = 60, BasketW = 18, BasketH = 12,
                          YarnW = 9, YarnH = 9, BellW = 14, BellH = 7, Table3W = 36, Table3H = 15, StoolW = 16, StoolH = 10,
                          RibbonW = 16, RibbonH = 36, TeaW = 26, TeaH = 17, CardW = 14, CardH = 17, ToolW = 18, ToolH = 12,
                          PeaceW = 16, PeaceH = 22, FireW = 30, FireH = 24, FlagW = 20, FlagH = 34, DrumW = 18, DrumH = 15,
@@ -2121,10 +2121,36 @@ namespace DesktopPenguins
         // Puddle's ice ramp (rising to the right)
         public static void Ramp(Graphics g, int f)
         {
-            using (var b = new LinearGradientBrush(new RectangleF(0, 2, RampW, 11), Color.FromArgb(235, 248, 255), Color.FromArgb(160, 205, 240), 90f))
-                g.FillPolygon(b, new[] { P(0, 12.5f), P(RampW - 1, 12.5f), P(RampW - 1, 2), P(RampW - 6, 2.4f) });
-            using (var e = Pn(120, 170, 215, 0.7f)) g.DrawPolygon(e, new[] { P(0, 12.5f), P(RampW - 1, 12.5f), P(RampW - 1, 2), P(RampW - 6, 2.4f) });
-            using (var hi = Pn(255, 255, 255, 0.8f)) g.DrawLine(hi, 6, 10.5f, RampW - 7, 3.8f);
+            float bot = RampH - 0.5f;
+            var shape = new[] { P(0, bot), P(RampW - 1, bot), P(RampW - 1, 2), P(RampW - 7, 2.6f) };
+            using (var b = new LinearGradientBrush(new RectangleF(0, 2, RampW, RampH - 2), Color.FromArgb(235, 248, 255), Color.FromArgb(160, 205, 240), 90f))
+                g.FillPolygon(b, shape);
+            using (var bl = Pn(185, 215, 240, 0.6f))
+                for (int i = 1; i < 4; i++) { float x = RampW * i / 4f; g.DrawLine(bl, x, bot - 0.5f, x, Math.Max(3, bot - (bot - 2.6f) * x / (RampW - 7)) + 1); }   // packed-snow blocks
+            using (var e = Pn(120, 170, 215, 0.7f)) g.DrawPolygon(e, shape);
+            using (var hi = Pn(255, 255, 255, 0.8f)) g.DrawLine(hi, 7, bot - 2.5f, RampW - 8, 4f);
+        }
+
+        // Doodle's sketch of Mochi (f = 1: with a bite out of it)
+        public const int SketchW = 14, SketchH = 17;
+        public static void Sketch(Graphics g, int f)
+        {
+            using (var pg = B(252, 250, 240)) g.FillRectangle(pg, 0.5f, 0.5f, SketchW - 1, SketchH - 1);
+            using (var e = Pn(150, 140, 120, 0.7f)) g.DrawRectangle(e, 0.5f, 0.5f, SketchW - 1.5f, SketchH - 1.5f);
+            using (var pc = Pn(90, 90, 100, 0.8f))
+            {   // a round penguin, mid-snack
+                g.DrawEllipse(pc, 3.5f, 4.5f, 7, 9);
+                g.DrawEllipse(pc, 4.5f, 2.2f, 5, 4.5f);
+                g.DrawLine(pc, 9.5f, 4.3f, 11.5f, 4.8f);
+                g.DrawArc(pc, 5, 8, 4, 4, 20, 140);
+            }
+            using (var pk = B(240, 150, 170)) g.FillEllipse(pk, 4.6f, 2.8f, 2.2f, 1.6f);   // her bow, in pink pencil
+            if (f == 1)
+            {   // chomp
+                g.CompositingMode = CompositingMode.SourceCopy;
+                using (var clear = new SolidBrush(Color.Transparent)) g.FillEllipse(clear, SketchW - 6, -3, 8, 8);
+                g.CompositingMode = CompositingMode.SourceOver;
+            }
         }
 
         // Pip's chalk scoreboard: f = how many got it wrong
@@ -3020,7 +3046,7 @@ namespace DesktopPenguins
     class Snowman
     {
         public float X;
-        public int Stage = -1, Progress, Life, MeltTimer, Idle;
+        public int Stage = -1, Progress, Life, MeltTimer, Idle, Style;   // Style: 0 the classic, 1-4 PropArt.Snowy's
         public bool Melting;
         public List<Penguin> Crew = new List<Penguin>();
         public SpriteWindow Win;
@@ -3033,6 +3059,7 @@ namespace DesktopPenguins
         public float C, C0, V, SL = 1, SR = 1;
         public int Phase, Timer, BoostL, BoostR, RopeOff;
         public bool Versus;                 // the family vs the Frostbites
+        public bool Snap; public int SnapAt;   // this time the rope gives way (Timer == SnapAt)
         public SpriteWindow Rope;
         public IntPtr RopeBmp;
         public List<Penguin> All() { var a = new List<Penguin>(Left); a.AddRange(Right); return a; }
@@ -3179,7 +3206,7 @@ namespace DesktopPenguins
         public float BuildX;
         public int BlanketW;
         public int Floor;
-        public int Step, Mark, Way, Roll;     // pairs at home: how far along, which way, a dice roll
+        public int Step, Mark, Way, Roll, Sub;   // pairs at home: how far along, which way, a dice roll
         public float PX;                      // ...the ramp / the finish line
         public bool Oops, Broken;             // ...does it go wrong this time; has the ramp given way
     }
@@ -3386,7 +3413,7 @@ namespace DesktopPenguins
         readonly IntPtr[,] buildHbm = new IntPtr[SnowArt.Builds, SnowArt.BuildStages];
         readonly List<Prop> props = new List<Prop>();
         readonly List<Thing> things = new List<Thing>();
-        IntPtr[][] aSnowy, aBaton, aSnug; IntPtr[][][] aCatch;
+        IntPtr[][] aSnowy, aBaton, aSnug, aSketch; IntPtr[][][] aCatch;
         IntPtr[][] aBook, aStand, aStage, aAmp, aRamp, aBoard, aPole, aBasket, aYarn, aBell, aTable3, aStool, aRibbon, aTea, aCard, aTools, aPeace, aFire, aFlagFam, aFlagFro, aDrum;
         int lastBuild = -1;
         readonly IntPtr[] camHbm = new IntPtr[2];
@@ -3480,6 +3507,7 @@ namespace DesktopPenguins
             aCatch = new IntPtr[3][][];
             for (int k = 0; k < 3; k++) { int sz = k; aCatch[k] = MakeArt(PropArt.CatchW[k], PropArt.CatchH[k], 1, delegate (Graphics g, int f) { PropArt.Catch(g, sz); }, true); }
             aBaton = new[] { new[] { fishHbm[1] }, new[] { fishHbm[0] } };
+            aSketch = MakeArt(PropArt.SketchW, PropArt.SketchH, 2, PropArt.Sketch, true);
             aSnug = MakeArt(SnugW, PropArt.QuiltH, 1, delegate (Graphics g, int f) { PropArt.Blanket(g, SnugW); }, false);
             aTools = MakeArt(PropArt.ToolW, PropArt.ToolH, 1, PropArt.Tools, true);
             aPeace = MakeArt(PropArt.PeaceW, PropArt.PeaceH, 2, PropArt.Peace, true);
@@ -4165,15 +4193,15 @@ namespace DesktopPenguins
                 }
                 Head("Pairs at home", "two from the same family, on their own side");
                 foreach (var row in new[] {
-                    new object[] { "Wobble's ramp", "Wobble builds Puddle a ramp. Half the time it holds and she flies; half the time it gives way.", RampDuo },
+                    new object[] { "Wobble's ramp", "Wobble builds Puddle a ramp. Half the time it gives way. When it holds she flies, sometimes with a flip, and sometimes Wobble has a go himself and gets stuck.", RampDuo },
                     new object[] { "A fish for Pebble", "Waddles brings Pebble a fish. He nods off, and she tucks a blanket round him.", FishDuo },
                     new object[] { "Race you, Ziggy", "Puddle challenges Ziggy. He's too cool to try, until it's too late.", ZigRace },
                     new object[] { "Toolbox nap", "Pebble naps on Wobble's toolbox. Wobble either joins him or wakes him with a clang.", ToolNap },
-                    new object[] { "Salute lesson", "Captain Bubbles teaches Pearl to salute.", SaluteDuo },
+                    new object[] { "Salute lesson", "Captain Bubbles teaches Pearl to salute. Sometimes she's better at it than he is.", SaluteDuo },
                     new object[] { "A scarf for Bubbles", "Juniper knits Bubbles a scarf. He pretends not to like it.", KnitDuo },
                     new object[] { "Push-up contest", "Bolt and Bubbles, until somebody drops.", PushDuo },
-                    new object[] { "Snack heist", "Mochi pinches Juniper's snack. Juniper gets out another one for both of them.", SnackDuo },
-                    new object[] { "Sketching Mochi", "Doodle tries to sketch Mochi, who won't keep still.", SketchDuo } })
+                    new object[] { "Snack heist", "Mochi pinches Juniper's snack, or gets caught tiptoeing. Either way, Juniper shares.", SnackDuo },
+                    new object[] { "Sketching Mochi", "Doodle tries to sketch Mochi, who won't keep still. Sometimes she shows Mochi the sketch, and Mochi tries to eat it.", SketchDuo } })
                 {
                     int kd = (int)row[2];
                     string pa = MeetPairs[kd][0], pb = MeetPairs[kd][1];
@@ -4187,7 +4215,7 @@ namespace DesktopPenguins
                 Force("Snowman build-off", "Each side builds a snowman, in a random style each. Doodle judges. She is not impartial.", null, delegate { return app.StartBothGig(22); }, notEnough);
                 Force("Slide relay", "A relay race to the middle, with a fish for a baton.", null, delegate { return app.StartBothGig(23); }, notEnough);
                 Force("Fort siege", "Both sides build a wall and lob snowballs over it. Wobble's wall stands up better.", null, delegate { return app.StartBothGig(24); }, notEnough);
-                Force("Fishing contest", "Biggest catch wins. Pebble and Mochi both cheat, and both get caught.", null, delegate { return app.StartBothGig(25); }, notEnough);
+                Force("Fishing contest", "Biggest catch wins. Half the time Pebble and Mochi cheat and get caught; otherwise it's fair, and the winner's side marches a lap of honour.", null, delegate { return app.StartBothGig(25); }, notEnough);
                 Force("Talent show", "Two acts from each side on a little stage. Each side cheers its own.", null, delegate { return app.StartBothGig(26); }, notEnough);
 
                 Force("Snowman judging", "Doodle comes over to critique the snowman.",
@@ -8366,12 +8394,14 @@ namespace DesktopPenguins
             Unmeet(m.A, m, thenA, timerA); Unmeet(m.B, m, thenB, timerB);
         }
 
-        // Wobble builds Puddle a ramp. Half the time it holds and she flies; half the time it gives way under her.
+        // Wobble builds Puddle a ramp. Half the time it gives way under her. When it holds, she flies (sometimes with a flip),
+        // and sometimes Wobble has a go himself... and gets stuck halfway up.
         void RampScene(Meeting m)
         {
             Penguin w = m.A, pd = m.B;
             int t = m.T, d = m.Way;
-            float rx = m.PX;
+            float rx = m.PX, half = PropArt.RampW / 2f, top = PropArt.RampH - 3;
+            bool flip = !m.Oops && m.Roll < 35, stuck = !m.Oops && m.Roll >= 65;
             if (t == 1)
             {
                 SetPose(w, 4, -d); SetPose(pd, 11, d);
@@ -8391,7 +8421,7 @@ namespace DesktopPenguins
                 float rel = (pd.X - rx) * d;
                 float v = m.Step == 2 ? 4.4f : Math.Min(5f, 2.5f + (t - 200) * 0.06f);
                 pd.Dir = d;
-                if (m.Step == 1 && rel > -18 && rel < 18)
+                if (m.Step == 1 && rel > -half && rel < half)
                 {
                     if (m.Oops && rel > -4)
                     {   // CRACK
@@ -8401,20 +8431,70 @@ namespace DesktopPenguins
                         SetPose(w, 13); w.HatAskew = true; Say(w, BubbleArt.Bang, 45);
                         return;
                     }
-                    pd.HopOff = -(rel + 18) / 36f * 11f; pd.HopV = 0;     // up the ramp...
+                    pd.HopOff = -(rel + half) / (2 * half) * top; pd.HopV = 0;     // up the ramp...
                 }
-                else if (m.Step == 1 && rel >= 18) { pd.HopOff = -11; pd.HopV = -7.2f; m.Step = 2; m.Mark = t; Say(pd, BubbleArt.Star, 60); }   // ...and AWAY
+                else if (m.Step == 1 && rel >= half)
+                {   // ...and AWAY
+                    pd.HopOff = -top; pd.HopV = flip ? -8f : -7.2f; m.Step = 2; m.Mark = t;
+                    Say(pd, BubbleArt.Star, 60);
+                    if (flip) SetPose(pd, 27);
+                }
                 if (!MeetWalk(m, pd, v)) return;
-                if (m.Step == 2 && t - m.Mark > 4 && pd.HopOff == 0 && pd.HopV == 0) { m.Step = 4; m.Mark = t; }   // touchdown
+                if (m.Step == 2 && t - m.Mark > 4 && pd.HopOff == 0 && pd.HopV == 0) { m.Step = 4; m.Mark = t; if (flip) SetPose(pd, 22); }   // touchdown
                 if (m.Step == 2 && t - m.Mark == 20) { SetPose(w, 11, d); w.HopV = -3f; Say(w, BubbleArt.Bang, 40); }
             }
             if (m.Step == 4)
             {   // she skids to a stop and strikes a pose
                 int u = t - m.Mark;
                 if (u < 40) { if (!MeetWalk(m, pd, Math.Max(0.3f, 4.4f - u * 0.11f))) return; }
-                if (u == 40) { SetPose(pd, 11, -d); pd.HopV = -3f; Say(pd, BubbleArt.Star, 60); }
-                if (u == 60) { SetPose(w, 11); w.HopV = -3f; Say(w, BubbleArt.Hearts, 55); }
+                if (u == 40) { SetPose(pd, 11, -d); pd.HopV = -3f; Say(pd, flip ? BubbleArt.Hearts : BubbleArt.Star, 60); }
+                if (u == 60) { SetPose(w, 11); w.HopV = -3f; Say(w, flip ? BubbleArt.Star : BubbleArt.Hearts, 55); }
                 if (u == 80) { pd.HopV = -3f; }
+                if (u >= 150) { if (stuck) { m.Step = 5; m.Mark = t; m.Sub = 0; Say(w, BubbleArt.Bang, 40); } else EndDuo(m); }   // my turn!
+            }
+            if (m.Step == 5)
+            {   // Wobble has a go
+                int u = t - m.Mark;
+                float wx = rx - d * (half + 14), px = rx + d * (half + 24);
+                float wrel = (w.X - rx) * d;
+                if (m.Sub == 0)
+                {   // round to the bottom of the ramp (Puddle comes back to watch from the top end)
+                    if (Math.Abs(w.X - wx) > 2) { int s = w.X < wx ? 1 : -1; SetPose(w, 10, s); if (!MeetWalk(m, w, Math.Min(1.2f, Math.Abs(w.X - wx)))) return; }
+                    else if (w.Pose == 10) { SetPose(w, 1, d); Say(w, BubbleArt.Star, 40); }
+                    if (Math.Abs(pd.X - px) > 2) { int s = pd.X < px ? 1 : -1; SetPose(pd, 10, s); if (!MeetWalk(m, pd, Math.Min(1.6f, Math.Abs(pd.X - px)))) return; }
+                    else if (pd.Pose == 10) SetPose(pd, 1, -d);
+                    if (Math.Abs(w.X - wx) <= 2 && Math.Abs(pd.X - px) <= 2 && u > 60) { m.Sub = 1; m.Mark = t; }
+                    if (u > 700) EndDuo(m);
+                    return;
+                }
+                if (m.Sub == 1)
+                {   // up he goes... slowly...
+                    if (u < 30) return;
+                    SetPose(w, 10, d);
+                    if (wrel < 0) { if (!MeetWalk(m, w, 0.35f)) return; }
+                    wrel = (w.X - rx) * d;
+                    w.HopOff = wrel > -half ? -(wrel + half) / (2 * half) * top : 0; w.HopV = 0;
+                    if (wrel >= 0) { m.Sub = 2; m.Mark = t; SetPose(w, 28); Say(w, BubbleArt.Bang, 45); }   // ...and stuck
+                    return;
+                }
+                if (m.Sub == 2)
+                {   // wobbling about halfway up
+                    w.HopOff = -top / 2; w.HopV = 0;
+                    if (u == 50) Say(w, BubbleArt.Question, 45);
+                    if (u == 80) { SetPose(pd, 5, -d); Say(pd, BubbleArt.Note, 45); }   // (she's trying not to laugh)
+                    if (u > 130 && (pd.X - rx) * d > 22) { SetPose(pd, 10, -d); if (!MeetWalk(m, pd, 0.9f)) return; }
+                    else if (u > 130 && pd.Pose == 10) { SetPose(pd, 12, -d); Say(pd, BubbleArt.Heart, 45); }   // a helping flipper
+                    if (u == 240) { m.Sub = 3; m.Mark = t; SetPose(w, 13); w.Dir = -d; }
+                    return;
+                }
+                if (m.Sub == 3)
+                {   // whoops: back down the way he came
+                    if (wrel > -half) { w.Dir = -d; if (!MeetWalk(m, w, 1.1f)) return; wrel = (w.X - rx) * d; w.HopOff = wrel > -half ? -(wrel + half) / (2 * half) * top : 0; w.HopV = 0; }
+                    else if (m.Sub == 3) { m.Sub = 4; m.Mark = t; w.HopOff = 0; w.HatAskew = true; Say(w, BubbleArt.Bang, 40); SetPose(pd, 1, -d); }
+                    return;
+                }
+                if (u == 60) { SetPose(w, 1, d); w.HatAskew = false; Say(w, BubbleArt.Heart, 45); }   // ramps: Puddle's department
+                if (u == 80) { SetPose(pd, 11); pd.HopV = -2.6f; Say(pd, BubbleArt.Hearts, 50); }
                 if (u >= 150) EndDuo(m);
             }
             if (m.Step == 3)
@@ -8426,7 +8506,7 @@ namespace DesktopPenguins
                 if (u == 190) { SetPose(pd, 11); pd.HopV = -2.6f; Say(pd, BubbleArt.Heart, 50); }
                 if (u >= 260) EndDuo(m);
             }
-            if (t > 1200) EndDuo(m);
+            if (t > 2000) EndDuo(m);
         }
 
         // Waddles brings Pebble a fish. They share it, he nods off, and she tucks the blanket round him.
@@ -8545,11 +8625,29 @@ namespace DesktopPenguins
             if (t > 1300) EndDuo(m);
         }
 
-        // Captain Bubbles teaches Pearl to salute. She gets there. Eventually.
+        // Captain Bubbles teaches Pearl to salute. She gets there. Eventually. (Or she's a natural, and he isn't pleased.)
         void SaluteScene(Meeting m)
         {
             Penguin b = m.A, pl = m.B;
             int t = m.T;
+            if (m.Roll < 50)
+            {   // textbook, first time. Better than his.
+                if (t == 1) { SetPose(b, 14, 1); SetPose(pl, 1, -1); Say(b, BubbleArt.Bang, 45); }
+                if (t == 50) { SetPose(pl, 11); pl.HopV = -2.4f; }
+                if (t == 62) { SetPose(pl, 29); Say(pl, BubbleArt.Star, 50); }
+                if (t == 110) { SetPose(b, 1); Say(b, BubbleArt.Question, 45); }
+                if (t == 150) SetPose(b, 26);                                              // he stands up straighter
+                if (t == 170) { SetPose(pl, 11); pl.HopV = -3f; }                            // she stands up straighter still
+                if (t == 182) { SetPose(pl, 29); Say(pl, BubbleArt.Star, 45); }
+                if (t == 220) { SetPose(b, 11); b.HopV = -3f; }
+                if (t == 232) { SetPose(b, 28); Say(b, BubbleArt.Bang, 35); }               // wobbles on landing
+                if (t == 270) { SetPose(b, 5, 1); Say(b, BubbleArt.Grr, 55); }               // hmph
+                if (t == 310) { SetPose(pl, 12); Say(pl, BubbleArt.Hearts, 50); }
+                if (t == 350) Say(b, BubbleArt.Grr, 40);
+                if (t == 390) { SetPose(b, 26); Say(b, BubbleArt.Heart, 35); }              // ...fine. Good work, cadet.
+                if (t >= 450) EndDuo(m);
+                return;
+            }
             if (t == 1) { SetPose(b, 14, 1); SetPose(pl, 1, -1); Say(b, BubbleArt.Bang, 45); }
             if (t == 60) { SetPose(pl, 20); Say(pl, BubbleArt.Heart, 40); }               // a wave. Not a salute.
             if (t == 100) { SetPose(b, 1); Say(b, BubbleArt.Grr, 40); }
@@ -8603,7 +8701,8 @@ namespace DesktopPenguins
             if (t >= 480) EndDuo(m);
         }
 
-        // Mochi pinches Juniper's snack. Juniper just gets out another one, for both of them.
+        // Mochi pinches Juniper's snack and Juniper gets out another one for both of them.
+        // Or Juniper turns round mid-tiptoe, and they share from the start.
         void SnackDuoScene(Meeting m)
         {
             Penguin j = m.A, mo = m.B;
@@ -8612,8 +8711,25 @@ namespace DesktopPenguins
             if (m.Step == 0 && t > 40)
             {   // tiptoe... tiptoe...
                 float gap = (mo.X - j.X) * d;
-                if (gap > 20) { SetPose(mo, 3, -d); if (!MeetWalk(m, mo, 0.8f)) return; }
+                if (m.Roll < 50 && gap <= 50)
+                {   // caught in the act
+                    m.Step = 5; m.Mark = t;
+                    SetPose(j, 1, d); Say(j, BubbleArt.Bang, 40);
+                    SetPose(mo, 16, -d); Say(mo, BubbleArt.Question, 45);
+                }
+                else if (gap > 20) { SetPose(mo, 3, -d); if (!MeetWalk(m, mo, 0.8f)) return; }
                 else { m.Step = 1; m.Mark = t; SetPose(j, 1, d); Say(j, BubbleArt.Question, 40); SetPose(mo, 2, d); Say(mo, BubbleArt.Fish, 45); }
+            }
+            if (m.Step == 5)
+            {
+                int u = t - m.Mark;
+                if (u == 50) { SetPose(j, 18, d); Say(j, BubbleArt.Heart, 50); }             // there's plenty, dear
+                if (u > 90)
+                {
+                    float gap = (mo.X - j.X) * d;
+                    if (gap > 24) { SetPose(mo, 10, -d); if (!MeetWalk(m, mo, 0.8f)) return; }
+                    else { m.Step = 2; m.Mark = t; SetPose(j, 17, d); SetPose(mo, 17, -d); Say(mo, BubbleArt.Hearts, 50); }
+                }
             }
             if (m.Step == 1)
             {
@@ -8638,7 +8754,7 @@ namespace DesktopPenguins
             if (t > 1200) EndDuo(m);
         }
 
-        // Doodle sketches Mochi. Mochi won't keep still.
+        // Doodle sketches Mochi. Mochi won't keep still. (Sometimes Doodle shows her the finished sketch. Mistake.)
         void SketchScene(Meeting m)
         {
             Penguin dd = m.A, mo = m.B;
@@ -8653,6 +8769,35 @@ namespace DesktopPenguins
             if (t == 300) { SetPose(dd, 1); Say(dd, BubbleArt.Grr, 50); }
             if (t == 330) SetPose(dd, 6);
             if (t == 360) { SetPose(mo, 25); Say(mo, BubbleArt.Zzz, 60); }               // ...and she's asleep
+            if (m.Roll < 50 && t >= 400)
+            {   // she goes and shows Mochi the sketch
+                if (t == 400) Say(dd, BubbleArt.Heart, 45);
+                if (m.Step == 0 && t > 420)
+                {
+                    float gap = (mo.X - dd.X) * d;
+                    if (gap > 28) { SetPose(dd, 10, d); if (!MeetWalk(m, dd, 0.8f)) return; }
+                    else
+                    {
+                        m.Step = 1; m.Mark = t; SetPose(dd, 1, d); Say(dd, BubbleArt.Bang, 40);
+                        Hold(dd, aSketch, PropArt.SketchW, PropArt.SketchH, 11, 19, delegate { return m.Broken ? 1 : 0; },
+                             delegate { return meetings.Contains(m) && m.Step == 1 && m.T - m.Mark < 175; });
+                    }
+                }
+                if (m.Step == 1)
+                {
+                    int u = t - m.Mark;
+                    if (u == 40) { SetPose(mo, 1, -d); Say(mo, BubbleArt.Question, 40); }   // awake
+                    if (u == 80) Say(mo, BubbleArt.Hearts, 50);                              // it's her!
+                    if (u == 125) { SetPose(mo, 2, -d); Say(mo, BubbleArt.Fish, 45); }       // ...and it looks delicious
+                    if (u == 150) { m.Broken = true; SetPose(dd, 11); dd.HopV = -2.8f; Say(dd, BubbleArt.Bang, 45); }   // CHOMP
+                    if (u == 175) { SetPose(dd, 5, d); Say(dd, BubbleArt.Grr, 55); }         // (it's behind her back now)
+                    if (u == 220) { SetPose(mo, 1); Say(mo, BubbleArt.Question, 40); }
+                    if (u == 260) Say(dd, BubbleArt.Grr, 40);
+                    if (u >= 320) EndDuo(m, WALK, 40, LOOK, 40);
+                }
+                if (t > 1400) EndDuo(m);
+                return;
+            }
             if (t == 400) { Say(dd, BubbleArt.Heart, 50); }                                // actually, perfect
             if (t == 480) { SetPose(dd, 11); dd.HopV = -2.4f; Say(dd, BubbleArt.Star, 50); }
             if (t >= 520) EndDuo(m, WALK, 40, SLEEP, 400 + rnd.Next(200));
@@ -9206,6 +9351,9 @@ namespace DesktopPenguins
                 case 24: return (t / 10) % 2 == 0 ? Art.Crouch : Art.Stand;         // push-ups
                 case 25: return (t / 45) % 2 == 0 ? Art.SitSleepA : Art.SitSleepB;  // asleep sitting up
                 case 26: return Art.Attention;
+                case 27: return Tumble(t / 4);                                     // a flip!
+                case 28: return (t / 10) % 2 == 0 ? Art.BalanceA : Art.BalanceB;    // teetering
+                case 29: return Art.Salute;                                        // a textbook salute
             }
             return Art.Stand;
         }
@@ -9822,17 +9970,20 @@ namespace DesktopPenguins
         void Contest(Gig g)
         {
             int t = g.T;
+            bool honest = g.Sub == 1;
             if (t == 1)
             {
+                g.Sub = rnd.Next(2) == 0 ? 1 : 0; honest = g.Sub == 1;
                 var hole = new[] { new[] { holeHbm[2] }, (IntPtr[])null };
                 foreach (var q in g.Crew)
                 {
+                    g.Seat[q] = q.X;
                     SetPose(q, 7);
                     Place(hole, SnowArt.HoleW, SnowArt.HoleH, q.X + q.Dir * 16, g.Floor + 3, null, delegate { return gigs.Contains(g); });
                     int r = rnd.Next(10);
                     g.Size[q] = r < 5 ? 0 : r < 9 ? 1 : 2;
                     q.GigStep = 180 + rnd.Next(420);                   // when they get a bite
-                    if (q.Name == "Pebble") { q.GigStep = 120; g.Size[q] = 2; }   // suspiciously quick... and suspiciously big
+                    if (q.Name == "Pebble" && !honest) { q.GigStep = 120; g.Size[q] = 2; }   // suspiciously quick... and suspiciously big
                 }
             }
             if (t == 60) foreach (var q in g.Crew) SetPose(q, 43);
@@ -9848,12 +9999,12 @@ namespace DesktopPenguins
                     Hold(q, aCatch[sz], PropArt.CatchW[sz], PropArt.CatchH[sz], 3, HeadOf(q) + 8, null,
                          delegate { return gigs.Contains(g) && g.Size.ContainsKey(qq) && g.Size[qq] == sz; });
                     Say(q, sz == 2 ? BubbleArt.Star : BubbleArt.Fish, 45);
-                    if (q.Name == "Pebble") foreach (var o in g.Crew) if (o != q && rnd.Next(2) == 0) Say(o, BubbleArt.Question, 40);
-                    if (q.Name == "Mochi") { g.Size[q] = -1; SetPose(q, 34); }    // ...and it's gone. Nom.
+                    if (q.Name == "Pebble" && !honest) foreach (var o in g.Crew) if (o != q && rnd.Next(2) == 0) Say(o, BubbleArt.Question, 40);
+                    if (q.Name == "Mochi" && !honest) { g.Size[q] = -1; SetPose(q, 34); }    // ...and it's gone. Nom.
                 }
             }
             var mochi = g.Crew.Find(q => q.Name == "Mochi");
-            if (mochi != null && t == 700)
+            if (mochi != null && t == 700 && !honest)
             {   // a fish goes missing from next door
                 var near = g.Crew.FindAll(q => q != mochi && g.Size.ContainsKey(q) && g.Size[q] >= 0 && q.GigStep == 0);
                 near.Sort((a, b) => Math.Abs(a.X - mochi.X).CompareTo(Math.Abs(b.X - mochi.X)));
@@ -9867,7 +10018,7 @@ namespace DesktopPenguins
                     Hold(mochi, aCatch[sz], PropArt.CatchW[sz], PropArt.CatchH[sz], 3, HeadOf(mochi) + 8, null, delegate { return gigs.Contains(g) && g.Size.ContainsKey(mm) && g.Size[mm] == sz; });
                 }
             }
-            if (t == 820)
+            if (t == 820 && !honest)
             {   // the weigh-in. The cheats are found out.
                 foreach (var q in g.Crew)
                     if ((q.Name == "Pebble" || q.Name == "Mochi") && g.Size.ContainsKey(q) && g.Size[q] >= 0)
@@ -9884,8 +10035,49 @@ namespace DesktopPenguins
                     if (g.Size.ContainsKey(q) && g.Size[q] >= 0 && (best == null || g.Size[q] > g.Size[best] || (g.Size[q] == g.Size[best] && rnd.Next(2) == 0))) best = q;
                 if (best != null) { Cheer(g, IsFrost(best) ? 1 : 0); SetPose(best, 37); Say(best, BubbleArt.Star, 60); }
                 else { g.Win = 2; foreach (var q in g.Crew) Say(q, BubbleArt.Question, 40); }
+                g.Act = best;
             }
-            if (t == 1150) EndGig(g);
+            if (honest && g.Act != null && g.Crew.Contains(g.Act)) ContestParade(g, t);
+            if (t == (honest && g.Act != null ? 1560 : 1150)) EndGig(g);
+        }
+
+        // A fair win: the winner's side marches a lap of honour behind them, flag and all. The others clap. Mostly.
+        void ContestParade(Gig g, int t)
+        {
+            var best = g.Act;
+            bool fro = IsFrost(best);
+            int dir = fro ? -1 : 1;                                   // out across the other side's holes, showing off
+            var team = g.Crew.FindAll(q => IsFrost(q) == fro);
+            team.Remove(best); team.Insert(0, best);
+            if (t == 980)
+            {
+                for (int i = 0; i < team.Count; i++)
+                {
+                    var q = team[i];
+                    q.TargetX = best.X + dir * (170 - i * 26); q.GigV = 0.9f; q.FaceDir = dir;
+                    SetPose(q, i == 0 ? 20 : 30);
+                }
+                if (team.Count > 1)
+                {
+                    var fb = team[1];
+                    Hold(fb, fro ? aFlagFro : aFlagFam, PropArt.FlagW, PropArt.FlagH, 4, 26, delegate { return (ticks / 12) % 2; }, delegate { return gigs.Contains(g) && g.T < 1500; });
+                }
+                foreach (var q in g.Crew)
+                    if (IsFrost(q) != fro) { SetPose(q, 14); q.FaceDir = -dir; }
+                var rival = g.Crew.Find(q => IsHead(q) && IsFrost(q) != fro);
+                if (rival != null) { SetPose(rival, 16); Say(rival, BubbleArt.Grr, 50); }     // (the captain, or Ziggy, is a little less gracious)
+                Say(best, BubbleArt.Star, 60);
+            }
+            if (t > 980 && t < 1260 && t % 45 == 0) Say(team[(t / 45) % team.Count], t % 90 == 0 ? BubbleArt.Note : BubbleArt.Heart, 35);
+            if (t == 1260)
+            {   // and back again
+                foreach (var q in team)
+                {
+                    float seat; if (g.Seat.TryGetValue(q, out seat)) q.TargetX = seat;
+                    q.FaceDir = -dir;
+                }
+            }
+            if (t == 1480) foreach (var q in g.Crew) { q.FaceDir = IsFrost(q) ? -1 : 1; SetPose(q, 1); }
         }
 
         // ---- the talent show: two acts from each side on a little stage; each side cheers its own
@@ -12543,8 +12735,9 @@ namespace DesktopPenguins
             if (crew == null) return;
             var wa = WorkAreaAt(crew[0].X);
             float site = TurfX(Math.Max(wa.Left + 100, Math.Min(wa.Right - 100, crew[0].X)), 80, crew);
-            var s = new Snowman { X = site, Crew = crew };
-            s.Win = new SpriteWindow(SnowArt.W, SnowArt.H);
+            lastSnowStyle = (lastSnowStyle + 1 + rnd.Next(PropArt.SnowyStyles - 1)) % PropArt.SnowyStyles;   // never the same twice running
+            var s = new Snowman { X = site, Crew = crew, Style = lastSnowStyle };
+            s.Win = s.Style == 0 ? new SpriteWindow(SnowArt.W, SnowArt.H) : new SpriteWindow(PropArt.SnowyW, PropArt.SnowyH);
             s.Win.MouseDown += delegate(object o, MouseEventArgs e)
             {
                 if (e.Button == MouseButtons.Right) menu.Show(Cursor.Position);
@@ -12558,6 +12751,9 @@ namespace DesktopPenguins
                 SendTo(crew[i], s, site + off, off < 0 ? 1 : -1, BUILD);
             }
         }
+
+        int lastSnowStyle = -1;
+        static readonly int[] SnowyStage = { 0, 1, 2, 2, 3 };    // the build-off's four stages, spread over our five
 
         void StartMelt(Snowman s)
         {
@@ -12614,6 +12810,18 @@ namespace DesktopPenguins
             int stage = s.Melting ? 5 + Math.Min(2, s.MeltTimer / 70) : s.Stage;
             int floor = FloorAt((int)s.X);
             if (floor == int.MinValue) return;
+            if (s.Style != 0)
+            {   // one of the fancy ones: melts from the top down, fading as it goes
+                int k = s.Melting ? 3 - Math.Min(3, s.MeltTimer / 65) : SnowyStage[Math.Min(4, s.Stage)];
+                byte a = (byte)(s.Melting ? Math.Max(70, 255 - s.MeltTimer * 2 / 3) : 255);
+                int sx = (int)s.X - PropArt.SnowyW / 2, sy = floor - PropArt.SnowyH + 1;
+                if (k * 1000 + a != s.LastKey || sx != s.LastX || sy != s.LastY)
+                {
+                    s.Win.Draw(screenDC, memDC, aSnowy[s.Style][k], sx, sy, a);
+                    s.LastKey = k * 1000 + a; s.LastX = sx; s.LastY = sy;
+                }
+                return;
+            }
             int x = (int)s.X - SnowArt.W / 2, y = floor - SnowArt.H;
             if (stage != s.LastKey || x != s.LastX || y != s.LastY)
             {
@@ -12664,6 +12872,27 @@ namespace DesktopPenguins
             tug = t;
         }
 
+        // SNAP: both sides go flying backwards. Nobody wins; everybody laughs.
+        void SnapTug(Tug t)
+        {
+            if (t.Rope != null) t.Rope.Close();
+            if (t.RopeBmp != IntPtr.Zero) Native.DeleteObject(t.RopeBmp);
+            var all = t.All();
+            if (all.Count > 0) Flakes(t.C, all[0].Y - 22, 8);
+            foreach (var p in all)
+            {
+                if (p.Job != t) continue;
+                int side = t.Left.Contains(p) ? -1 : 1;
+                p.Job = null; Detach(p);
+                p.State = THROWN; p.Tick = 0; p.Spin = true; p.AfterLand = FACEPLANT; p.Catcher = null;
+                p.Vx = side * (2f + (float)rnd.NextDouble() * 1.5f); p.Vy = -3.5f - (float)rnd.NextDouble();
+                p.OnFloor = false; p.Surf = IntPtr.Zero;
+                Say(p, BubbleArt.Bang, 45);
+            }
+            if (t.Versus) Nudge(-3);
+            tug = null;
+        }
+
         void EndTug(List<Penguin> winners)
         {
             var t = tug;
@@ -12700,6 +12929,7 @@ namespace DesktopPenguins
                 if (all.TrueForAll(q => q.State == READY))
                 {
                     t.Phase = 1; t.Timer = 1100;
+                    t.Snap = rnd.Next(4) == 0; t.SnapAt = 1100 - (220 + rnd.Next(300));
                     float minOff = 0, maxOff = 0;
                     foreach (var p in all) { p.State = TUG; p.Tick = 0; minOff = Math.Min(minOff, p.TugOff); maxOff = Math.Max(maxOff, p.TugOff); }
                     t.RopeOff = (int)minOff + 8;
@@ -12732,6 +12962,7 @@ namespace DesktopPenguins
                 if (f != int.MinValue) p.Y = f;
             }
             t.Rope.Draw(screenDC, memDC, t.RopeBmp, (int)(t.C + t.RopeOff), (int)all[0].Y - 25);
+            if (t.Snap && t.Timer == t.SnapAt) { SnapTug(t); return; }
 
             if (t.C - t.C0 > 45) EndTug(t.Right);
             else if (t.C - t.C0 < -45) EndTug(t.Left);
